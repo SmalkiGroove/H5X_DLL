@@ -10,7 +10,7 @@ Verified on the six maps of `G:\__H5__\H5Xdev\Maps` (`00-test`, `H5X_8Kindoms`, 
 
 ## Archive
 
-A `.h5m` is a plain **zip**. Everything sits in one folder `Maps/Multiplayer/<Name>/` (all H5X maps are multiplayer maps):
+A `.h5m` is a plain **zip**, deflated, whose local file headers hold the CRC and sizes: an archive with data descriptors (flag bit 3, zeros in the local header, as Go's `zip.Writer.Create` writes) is "corrupted" for the map editor and missing from the game's map list. Everything sits in one folder `Maps/Multiplayer/<Name>/` (all H5X maps are multiplayer maps):
 
 | File | Content |
 |---|---|
@@ -26,7 +26,7 @@ Shared object definitions are **not** in the map: objects reference them by abso
 ## Coordinates
 
 - Tiles `x` = 0 … `TileX-1` left → right, `y` = 0 … `TileY-1` **bottom → top**: `y = 0` is the bottom edge of the minimap. In Stadium the player towns are at `y = 126` (top) and the second towns at `y = 17` (bottom).
-- `Pos` = `{x, y, z}`. `z` is always 0; the level is `Floor` (0 surface, 1 underground). Interactive objects have integer positions; `AdvMapStatic` decorations often have fractional ones (`43.65`, 1119 of 2430 in Stadium), the occupied tile is `floor()`.
+- `Pos` = `{x, y, z}`. `z` is always 0; the level is `Floor` (0 surface, 1 underground). Underground terrain (all 30 game maps with one): cave floor at level 16, rock at level 32, no cliff and no ramp between them but levels set by the distance to the floor (21 and 26 along a straight wall), heights = level × 9/8 (18 floor, 36 rock). A subterranean gate pair is `Subterranean_Gate_In` (surface) and `Subterranean_Gate_Out` (underground, within a few tiles of the same place) sharing a `GroupID`; both 3 × 3, visit tile (0, −1). Most maps set `UndergroundAmbientLights` to `/Lights/_(AmbientLight)/AdvMap/UndergroundLight.xdb`. Interactive objects have integer positions; `AdvMapStatic` decorations often have fractional ones (`43.65`, 1119 of 2430 in Stadium), the occupied tile is `floor()`.
 - `Rot` is in **radians** (0, 1.5708, 3.14159, 4.71239, and 22.5° steps on statics, sometimes `6.28319` or `3e-06`). Footprints turn **counter-clockwise with y up**, snapped to the nearest quarter turn: one turn maps `(dx, dy)` → `(-dy, dx)`. Checked on all six maps: the other sense puts 2.6× to 26× more active tiles on blocked tiles.
 - Size presets seen: 136, 176, 216. `BorderSize` is 1 on all maps.
 - Lua functions use the same `x, y, floor` (`GetObjectPosition`, `MoveHero`, …).
@@ -83,9 +83,17 @@ Every object starts with `Pos`, `Rot`, `Floor`, `Name` (script name for Lua, usu
 The Shared definition (`AdvMap*Shared`) lists tile offsets relative to `Pos`, before rotation:
 
 - `blockedTiles`: impassable.
-- `activeTiles`: the visit tiles (the hero stops there to interact). Not walkable through.
+- `activeTiles`: the visit tiles (the hero stops there to interact). Not walkable through. `RandomTown` at rotation 0: blocked about x −4…6, y −5…5, visit tile (1, −5), so the entrance faces south.
+
+Player towns: 47 player towns of the vanilla multiplayer maps are a `RandomTown` with no `Specialization`: the faction is the one picked in the lobby (`Race` `TOWN_NO_TYPE`). With a `Specialization` (00-test, Stadium) the faction is fixed. Free-for-all maps use `CustomTeams` false, `Team` 0, and in `map-tag.xdb` one `<teams><Item>1</Item>` per player.
 - `passableTiles`, `holeTiles`: rarely used.
 - `FlyPassable`, `WaterBased`, `TerrainAligned`, `Type` (`BUILDING_*`), `messagesFileRef`.
+
+Random objects (`/MapObjects/Random/`): artifacts `Random-Minor`, `Random-Major`, `Random-Relic`, `Random-Any`; monsters `Random-Monster-L1`…`L7` and `Random-Monster-Any`; dwellings `RandomDwelling1`…`7`. Mines (`Sawmill`, `Ore_Pit`, `Alchemist_Lab`, `Crystal_Cavern`, `Sulfur_Dune`, `Gem_Pond`, `Gold_Mine`) block 3 × 3 around `Pos` (some corners free) with the visit tile at (0, −1); resource piles, `Chest`, `Campfire` and random artifacts / monsters are a single visit tile. The vanilla RMG's object lists are in the exe; `RMG/Params/Default.xdb` only holds distances and guard levels (mine radius bands 7–20, 15–40, 25–45; guard power 1000 × level: mines 2 / 9, gold 18, connections 2). Decorations of the game's 178 maps (858 kinds) sit in `/MapObjects/<Grass|Dirt|Sand|Snow|Taiga|Lava|Subterra>/<group>/`; h5-mapgen's `cmd/catalog` lists them with their footprints.
+
+Adventure buildings are `AdvMapBuilding` items (`PlayerID` `PLAYER_NONE`, an empty `CaptureTrigger`, `GroupID` 0, `showCameras`), shared `/MapObjects/<Name>.(AdvMapBuildingShared).xdb`; magic shrines are `AdvMapShrine` with `<SpellID>SPELL_NONE</SpellID>` (random spell of the shrine's circle). Several (Magic_Well, Rally_Flag, Star_Axis, Learning_Stone, Shrine_Of_Magic_1, Idol_Of_Fortune, Fountain_Of_Fortune, Redwood_Observatory) block no tile: only their visit tile. H5X changes some effects (texts in `h5x-texts.pak`): Temple gives weekly experience, War Academy +1 to the lowest attribute weekly, Witch Hut a weekly brew for mercury, Tavern teleports to the nearest town.
+
+Dwellings are `AdvMapDwelling` items (`RandomCreatures`, `creaturesEnabled`, `RndSource`, `LinkToPlayer`, `LinkToTown`). A random dwelling (`/MapObjects/Random/RandomDwelling1`…`7.xdb`, `RandomType` `DWELLING_TYPE_RANDOM_<n>L`, texts "Random Dwelling Level n") takes the faction of a player's town with `RndSource` `RND_PLAYER` and `LinkToPlayer` `PLAYER_n` (vanilla maps also use `RND_TOWN` with `LinkToTown`, and `RND_NONE` for any faction). Factions only have dwellings of tiers 1–3 and a military post on the map; what levels 4–7 turn into is not traced. Military posts (`/MapObjects/<Faction>/…Military_Post…`) ignore `RND_PLAYER` + `LinkToPlayer`: a Haven post linked so stayed Haven in game (random dwellings linked the same way do take the player's faction). How the vanilla random map generator gives posts a faction is not traced; h5-mapgen places none. `TombOfTheWarrior` has its visit tile walled in by 4 blocked tiles: it is entered diagonally. Special dwellings: `/MapObjects/Special/RefugeeCamp.xdb`, `ElementalConflux.xdb`. Creature banks are `AdvMapBuilding` (Crypt, TreantThicket, GargoyleStonevault, DwarvenTreasury, MagiVault = `BUILDING_NAGA_BANK`, Elemantal_Stockpile and Cyclops_Stockpile = `BUILDING_CYCLOPS_STOCKPILE`, WitchBank = `BUILDING_BLOOD_TEMPLE`, Pyramid, Dragon_Utopia); Gargoyle Stonevault and Dragon Utopia have visit tiles on every side.
 
 Monsters have no blocked tile: their tile is the active one and they **guard the 8 neighbouring tiles**. A garrison blocks its own tile. Terrain blocks lowered tiles (height 0: water, lava flow, map rim) and the shore samples of grid `[10]`.
 
@@ -102,20 +110,29 @@ Same encoding as the save files (`h5x-re-save-format.mdc`): `tag (1 byte)` + var
       [2] u32 count
       [1] { [2] grid u8 weights   [3] { [3] tile href } }   × count
     }
-    [5] grid f32 height         2.0 = ground level, 0 = lowered (water / lava / rim), 4.0 = raised
-    [7] grid u8                 height × 8 (16 = 2.0, 32 = 4.0)
-    [8] grid u8                 0/1, a few dozen vertices (unknown)
-    [10] grid u8 (2N+1)²        half-tile mask, non-zero on lowered areas and their shores (bit flags 34, 4, 42, 50, 38, 148, 255)
+    [5] grid f32 height         visible surface: level / 8 plus what the height brush adds (2.0 ground, 0 water, 4.0 and 6.0 one and two cliffs up)
+    [7] grid u8                 plateau level × 8: 0 water, 16 ground, +16 per cliff (32, 48, … up to 112); 8, 24, 40 only on ramps
+    [8] grid u8                 1 on the vertices of a ramp
+    [10] grid u8 (2N+1)²        half-tile mask, non-zero on lowered areas and their shores of some maps (bit flags 34, 4, 42, 50, 38, 148, 255); not written by the editor for water (see below)
     [13] { [1] u32 0  [2] u32 0 }
     [14] u8 1
     [15] grid u8                all 1 (unknown)
-    [16] { [1] u32 M  [2] u32 M  [3] { [2] u8 [3] u8 } × M² }   M = ceil((N+1)/3), unknown
+    [16] { [1] u32 M  [2] u32 M  [3] { [2] u8 0  [3] u8 } × M² }   M = floor((N+1)/3) + 1; the [3] bytes look uniformly random (unknown use)
   }
 }
 [0] [2] [5] empty
 ```
 
-A grid is `{ [1] u32 width, [2] u32 height, [3] raw bytes }`. Layer weights are 0…255 per vertex; the first layer is the base (255 everywhere), later layers are painted over it, so the visible texture is the last layer with a high weight. Same structure for `UndergroundTerrain.bin` and on all six maps.
+A grid is `{ [1] u32 width, [2] u32 height, [3] raw bytes }` (`[3]` is missing in a 0 × 0 grid: `[15]` of the vanilla arena `Maps/SmallSpecialArenas/A2C3/M3S1`). Writing: lengths use the one-byte varint whenever n < 128; with that rule the writer of `G:\__H5__\h5-mapgen` (Go, `internal/terrain`) rebuilds all 413 terrain files of the game byte for byte (November 2026), and a flat terrain built from scratch with the layers, heights and `[16]` bytes of 00-test is that file byte for byte (`[13]` 0/0, `[14]` 1, `[15]` all 1, `[8]` and `[10]` all 0). A texture layer added to the `.bin` also needs its href in the `tiles` list of `map.xdb`. A tile texture (`/MapObjects/_(AdvMapTile)/…`) has a `Type` (terrain kind for movement and native terrain) and a `Priority`. Roads are the types `TT_COBBLESTONE_ROAD` (`Grass/StoneRoad`, `Lava/LavaRoad`, `Snow/SnowRoad2`, `SubTerrain/SubTerrainRoad`, `Orc_Terrain/Nidle_Road`), `TT_DIRT_ROAD` (`Dirt/DirtRoad`) and `TT_GRAVEL_ROAD` (`Sand/SandRoad`); `Grass/Road` is `TT_GRASS` despite its look, `Snow/SnowRoad` is `TT_SNOW` (hidden in the editor). Other types: `TT_GRASS`, `TT_DIRT`, `TT_SAND`, `TT_SNOW`, `TT_LAVA` (Dead_Land), `TT_TAIGA` (Orc_Terrain), `TT_SUBTERRANEAN`, `TT_DWARVENMINES`, `TT_SMALL_WATER` / `TT_BIG_WATER` (`Water/*`). Layer weights are 0…255 per vertex; the first layer is the base (255 everywhere), later layers are painted over it, so the visible texture is the last layer with a high weight. Same structure for `UndergroundTerrain.bin` and on all six maps.
+
+**Plateaus, water and ramps** (editor test maps `dev0`…`dev3`, November 2026, and a survey of the 413 terrains of the game with `h5-mapgen/cmd/terrainsurvey`):
+- The editor's plateau tool changes `[7]` and sets `[5]` to level / 8, with a sharp step between two neighbouring vertices (no slope). Lowering the ground plateau below 16 makes water: `[7]` 0 and `[5]` 0 on the water vertices, nothing else in the file changes (no water texture, `[10]` stays 0).
+- Outside ramps, two 4-neighbouring vertices are always on the same level or one step (16) apart: a cliff is one step high, so a high plateau (48) on the ground has a band at 32 around it.
+- The height brush only changes `[5]`: a ditch on the ground goes down to 1.6 with `[7]` still 16, and a hole sculpted in a 48 plateau reaches 1.5 with `[7]` still 48. `[7]` is the logical level, `[5]` the visible surface.
+- A ramp (editor, one step up): a block of 5 × 3 vertices with `[8]` = 1, across the cliff edge; its rows are the lower level, half a step (`[7]` 24, `[5]` 3.0) and the upper level. Levels 8 and 40 occur only on ramps (8: ramps from water up to the ground). The column on each side of the editor's ramp is at the upper level beside the top row and at the lower level beside the middle and bottom rows; a generated ramp with the upper level beside the middle row and the lower level beside the bottom row left that cliff-corner tile without texture in game.
+- Water objects (survey of the 172 vanilla maps, November 2026): the objects of the sea (`WaterBased` true: sea chest, shipwrecked footman/peasant `TREASURE_SHIPWRECK`, buoy, mermaids, sirens, whirlpool, wrecked junk/galley/galleon `BUILDING_DEMOLISH`) and the boat tiles stand on tiles whose four corners are at level 0; a shipyard (`AdvMapShipyard`, footprint x 0..1, y -1..1, visit tile (0, 0)) stands on the ground. The coast is a cliff (level 0 to 16); all 41 shipyard boat tiles of the game's maps have a ramp down into the water within 4 tiles (ramp vertices at levels 16, 8 and 0): heroes board and land there. Water vertices are all at height 0 (no deeper seabed); under water the maps mostly have `Sand/River-bed` (priority 27), then `Grass/River-bed_grass` and `Water/Water` (`TT_SMALL_WATER`, priority 100); about 30 of the 40 maps with sea objects set `ReflectiveWater`. Tile textures of higher `Priority` are drawn over lower ones where they have weight. `ShipTile` of a shipyard or a town is a map offset from its `Pos` (not turned with `Rot`): shipyards about 4–5 tiles, towns up to 21. Whirlpools lead to the whirlpools of their `GroupID`. No placeable boat object exists: boats come from shipyards.
+- Textures under water: the vanilla maps mostly have `Sand/River-bed` on top under their water (then `Grass/River-bed_grass`, the ground textures, `Dirt/DarkGround`, `Water/Water`); the shores keep their ground texture. Nothing requires a water texture.
+- Not traced in the exe: whether the game blocks water and cliff tiles from `[7]` alone, and what `[10]` is (present on vanilla maps without water, absent on some beach arenas with water: possibly rivers or a shore mask).
 
 Passability mask used by `h5m.py`: tile walkable if not all four corner heights are 0, grid `[10]` at the tile centre (`[2y+1][2x+1]`) is 0, and no object blocks it. On Stadium this matters: the outer 3 tiles are lowered and marked in `[10]`; without that mask the rim becomes a road around every guard. The exact engine rule (cliffs between height levels, the meaning of the `[10]` bits) is not traced in the exe.
 

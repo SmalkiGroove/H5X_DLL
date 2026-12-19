@@ -66,8 +66,8 @@ struct Player_vtable {
 	int* call_180;
 	int* call_184;
 	int* call_188;
-	int* call_192;
-	int* call_196;
+	GetPtr get_heroes; // 0xC0 (192) - 0x004FB7A0, returns &[this+0x18]: vector {begin, end} of IHero*, the heroes on the map (not the town garrisons)
+	GetPtr get_towns; // 0xC4 (196) - 0x004FB7C0, returns &[this+0x98]: vector {begin, end} of ITown*
 	int* call_200;
 	int* call_204;
 	int* call_208;
@@ -119,9 +119,24 @@ struct Player_vtable {
 	GetInt get_host_type; // 0x188 (392) - 0x00B7F260, returns [this+0x74], 0 = HUMAN
 };
 
+struct IHero;    // Hero.h
+struct ITown;
+
 struct IPlayer {
 	Player_vtable* instance;
 
+	// Heroes on the map [begin, end)
+	IHero** heroes(IHero*** end) {
+		IHero*** vector = (IHero***)instance->get_heroes((int*)this);
+		*end = vector[1];
+		return vector[0];
+	}
+	// Towns [begin, end)
+	ITown** towns(ITown*** end) {
+		ITown*** vector = (ITown***)instance->get_towns((int*)this);
+		*end = vector[1];
+		return vector[0];
+	}
 	int id() {
 		return instance->get_id((int*)this);
 	}
@@ -176,6 +191,32 @@ struct IWorld {
 	}
 	IPlayer* player(int id) {
 		return (IPlayer*)instance->get_player((int*)this, id);
+	}
+};
+
+// NWorld::CAdvMapTown town interface (subobject +0xF8, vtable 0x00E95844), from Player_vtable get_towns.
+enum {
+	Town_vtable_addr = 0x00E95844
+};
+
+struct Town_vtable {
+	int* call_0;
+	int* call_4;
+	int* call_8;
+	int* call_12;
+	int* call_16;
+	int* call_20;
+	CheckValue get_hero; // 0x18 (24) - 0x00CCEFA0, thiscall(bool garrison): [this+0x3C] garrison hero, [this+0x40] visiting hero (IHero, check it with engine_object_alive)
+};
+
+struct ITown {
+	Town_vtable* instance;
+
+	IHero* garrison_hero() {
+		return (IHero*)instance->get_hero((int*)this, 1);
+	}
+	IHero* visiting_hero() {
+		return (IHero*)instance->get_hero((int*)this, 0);
 	}
 };
 

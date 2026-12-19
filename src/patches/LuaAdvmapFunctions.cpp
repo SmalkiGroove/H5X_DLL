@@ -20,11 +20,15 @@
 //   This function posts the same command with a negative count, the delta tagged by bit 31 (|delta| < 2^30), and the
 //   execute's set call (0x00427C2B) adds a tagged delta to the current count (vtable +0x100(creature)) when the
 //   command runs. The count travels with the command, so multiplayer machines compute the same result.
+// - GetPlayerHeroes(player) (vanilla 0x005C1540) also lists the heroes garrisoned in the player's towns: the call to
+//   the player's map heroes (IPlayer vtable +0xC0) at 0x005C1675 is replaced by a list of those heroes followed by
+//   the garrison heroes (ITown vtable +0x18(1)) of the player's towns (IPlayer vtable +0xC4) not already listed.
 
 int __fastcall lua_GiveResource(int* state);
 int __fastcall lua_TakeAwayResource(int* state);
 int __fastcall lua_AddObjectDwellingCreatures(int* state);
 void __fastcall set_dwelling_creatures(IDwelling* dwelling, int, int creature, int count);
+void PlayerHeroesFork();
 
 static const LuaFunction H5X_ADVMAP_FUNCTIONS[] = {
 	{ "IsTutorialItemEnabled", (void*)0x00773C00 },     // the vanilla table this one replaces
@@ -41,10 +45,13 @@ static const LuaFunction H5X_ADVMAP_FUNCTIONS[] = {
 
 static const int lua_tutorial_table = 0x00F3E004;
 int DwellingCmdSet_call = 0x00427C2B;   // call [edx+0xFC] in CSetDwellingCreaturesCmd execute
+int PlayerHeroes_fork = 0x005C1675;     // lua_GetPlayerHeroes: mov edx,[edi] / mov ecx,edi / call [edx+0xC0]
+int PlayerHeroes_return = 0x005C167F;   // mov esi,eax: the hero vector {begin, end}
 
 void LuaAdvmapFunctions_init(pugi::xml_document& doc) {
 	lua_replace_context_table("advmap", lua_tutorial_table, H5X_ADVMAP_FUNCTIONS);
 	assembly_patches.push_back({ PATCH_CALL, DwellingCmdSet_call, 6, set_dwelling_creatures, 0, 0, 0 });
+	assembly_patches.push_back({ PATCH_HOOK, PlayerHeroes_fork, 10, PlayerHeroesFork, 0, 0, 0 });
 }
 
 typedef void(__thiscall* AddMoneyCmdCtorFn)(int*, int**, int*);
@@ -160,4 +167,36 @@ void __fastcall set_dwelling_creatures(IDwelling* dwelling, int, int creature, i
 		if (count < 0) count = 0;
 	}
 	dwelling->set_creatures(creature, count);
+}
+
+// Heroes listed by GetPlayerHeroes: read by the vanilla handler right after the call, Lua runs on one thread
+static std::vector<IHero*> player_heroes;
+static IHero** player_heroes_range[2];
+
+// Map heroes, then the garrison heroes of the player's towns. Returns a vector header {begin, end}.
+static IHero*** __fastcall player_heroes_with_garrisons(IPlayer* player) {
+	IHero** end;
+	IHero** begin = player->heroes(&end);
+	player_heroes.assign(begin, end);
+	ITown** towns_end;
+	for (ITown** town = player->towns(&towns_end); town != towns_end; ++town) {
+		if (!engine_object_alive((int*)*town)) continue;
+		IHero* hero = (*town)->garrison_hero();
+		if (!engine_object_alive((int*)hero)) continue;
+		if (std::find(player_heroes.begin(), player_heroes.end(), hero) == player_heroes.end())
+			player_heroes.push_back(hero);
+	}
+	player_heroes_range[0] = player_heroes.data();
+	player_heroes_range[1] = player_heroes.data() + player_heroes.size();
+	return player_heroes_range;
+}
+
+// edi = IPlayer (checked by the handler)
+__declspec(naked) void PlayerHeroesFork() {
+	__asm
+	{
+		mov ecx, edi
+		call player_heroes_with_garrisons
+		jmp [PlayerHeroes_return]
+	}
 }
