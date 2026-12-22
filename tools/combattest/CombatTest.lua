@@ -15,7 +15,7 @@
 --   levels        number of level ups (optional)
 --   stats         { {STAT_*, amount}, ... }    stat changes (optional)
 
-TEST_SCENARIO = "sentinel"
+TEST_SCENARIO = "imbue"
 TEST_RESTART = not nil        -- start the scenario again after each battle
 TEST_RESTART_DELAY = 25       -- adventure map steps (about 0.2 s each)
 
@@ -102,6 +102,30 @@ function TestScenarios()
 		stats = { {STAT_KNOWLEDGE, 10}, {STAT_SPELL_POWER, 10} },
 		enemy = { {CREATURE_GOBLIN, 3}, {CREATURE_SKELETON, 3}, {CREATURE_WALKING_DEAD, 3}, {CREATURE_SKELETON, 150} },
 	},
+	-- Skill routines, H5.log "SkillRoutines: ...". Shatter Magic, Houndmasters, Rush and Elemental Balance: the
+	-- enemy elementals are matched, the elementals and druids lose mana. Check the "skill" lines of the game console
+	-- for a skill the hero's class could not take.
+	skills = {
+		army = { {CREATURE_MARKSMAN, 30}, {CREATURE_FOOTMAN, 30} },
+		skills = { SKILL_WARFARE, PERK_HOUNDMASTERS, SKILL_TRAINING, PERK_RUSH, SKILL_NATURAL_MAGIC,
+			PERK_ELEMENTAL_BALANCE, SKILL_SHATTER_MAGIC },
+		levels = 4,
+		enemy = { {CREATURE_AIR_ELEMENTAL, 5}, {CREATURE_FIRE_ELEMENTAL, 5}, {CREATURE_DRUID_ELDER, 15},
+			{CREATURE_SKELETON, 100} },
+	},
+	-- Imbue Ballista (pick Preserve for player 1): each hero turn gives the ballista the next turn
+	imbue = {
+		army = { {CREATURE_FOOTMAN, 40} },
+		war_machines = { WAR_MACHINE_BALLISTA },
+		skills = { SKILL_AVENGER, PERK_IMBUE_BALLISTA },
+		enemy = { {CREATURE_SKELETON, 150}, {CREATURE_WALKING_DEAD, 60} },
+	},
+	-- Guardian Angel (pick Haven for player 1): win after losing creatures, the Archangel brings some back
+	angel = {
+		army = { {CREATURE_PEASANT, 20}, {CREATURE_FOOTMAN, 30}, {CREATURE_MARKSMAN, 30} },
+		skills = { SKILL_COURAGE, PERK_GUARDIAN_ANGEL },
+		enemy = { {CREATURE_SKELETON, 100}, {CREATURE_WALKING_DEAD, 40} },
+	},
 }
 end
 
@@ -157,7 +181,10 @@ function TestSetupHero(hero, sc)
 		for i,s in sc.stats do ChangeHeroStat(hero, s[1], s[2]) end
 	end
 	if sc.skills then
-		for i,s in sc.skills do GiveHeroSkill(hero, s) sleep(1) end
+		for i,s in sc.skills do
+			GiveHeroSkill(hero, s) sleep(1)
+			TestLog("  skill "..s..": mastery "..GetHeroSkillMastery(hero, s))
+		end
 	end
 	if sc.spells then
 		for i,s in sc.spells do TeachHeroSpell(hero, s) end

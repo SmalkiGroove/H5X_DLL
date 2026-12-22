@@ -218,6 +218,7 @@
     <ClCompile Include="src\patches\AbilityRoutines.cpp" />
     <ClCompile Include="src\patches\ArtifactRoutines.cpp" />
     <ClCompile Include="src\patches\CombatCommands.cpp" />
+    <ClCompile Include="src\patches\SkillRoutines.cpp" />
     <ClCompile Include="src\patches\DragonArtifactsTweaks.cpp" />
     <ClCompile Include="src\patches\Dragonsbane.cpp" />
     <ClCompile Include="src\patches\SecretsOfDestruct.cpp" />

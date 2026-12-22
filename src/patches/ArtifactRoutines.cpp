@@ -6,6 +6,7 @@
 #include "ArtifactRoutines.h"
 #include "CombatCommands.h"
 #include "LuaScript.h"
+#include "SkillRoutines.h"
 #include <map>
 #include <set>
 #include <vector>
@@ -88,9 +89,6 @@ enum {
 // Griffin, Unicorn, Wyvern, Hydra, Nightmare, Wolf, Manticore, Arcane Eagle, Cave Spider, Basilisk
 static const int beasts[] = { 7, 51, 127, 79, 23, 113, 115, 114, 185, 182 };
 
-// Summon columns: the offset from the hero's end of the battlefield (the Lua SummonCreatureSideOffset)
-static const int first_column = 2;
-static const int last_column = 15;
 static const int dragon_column_offset = 3;
 static const int beast_column_offset = 4;
 
@@ -111,26 +109,26 @@ static const Orb orbs[] = {
 static std::map<std::string, int> starting_army[2];   // script name -> creatures at the combat start
 static bool moon_charm_used[2];
 static bool dragon_summoned[2];
-static int summon_count;
 static std::set<std::string> seen_spawns;             // script names of the spawned objects already handled
 static std::map<std::string, int> encourage_time;     // angel script name -> combat time of its last Encourage
 
-// A new stack of the side, in the column `offset` from its end, on any free row; summoned = gone after the combat.
-// Returns its script name.
-static std::string add_stack(IArena* arena, ICombatArmy* army, int side, int type, int amount, int offset,
-	bool summoned) {
-	std::string name = "side-" + std::to_string(side) + "_creature-" + std::to_string(type) + "_dll"
-		+ std::to_string(++summon_count);
-	int x = side == 0 ? first_column + offset : last_column - offset;
-	writeLog(INFO, "ArtifactRoutines: " + std::string(summoned ? "summon " : "add ") + std::to_string(amount)
-		+ " of creature " + std::to_string(type) + " for side " + std::to_string(side));
-	post_add_creature(arena, army, type, amount, x, -1, name, summoned);
-	return name;
+static int orb_amount(ICombatUnit* hero_unit) {
+	return 10 + hero_unit->max_mana() / 5;
 }
 
-static bool is_hero_named(IHero* hero, const char* name) {
-	const char** script_name = hero->script_name();
-	return script_name && script_name[0] && std::string(script_name[0], script_name[1]) == name;
+std::vector<OrbSummon> orb_summons(ICombatArmy* army) {
+	std::vector<OrbSummon> summons;
+	IHero* hero = army ? side_hero(army) : nullptr;
+	ICombatUnit* hero_unit = army ? side_hero_unit(army) : nullptr;
+	if (!hero || !hero_unit) return summons;
+	for (const Orb& orb : orbs) {
+		if (hero->has_artifact(orb.artifact)) summons.push_back({ orb.elemental, orb_amount(hero_unit) });
+	}
+	return summons;
+}
+
+const std::map<std::string, int>& combat_starting_army(int side) {
+	return starting_army[side];
 }
 
 static void dragon_set(IArena* arena, ICombatArmy* army, int side) {
@@ -183,7 +181,7 @@ static void side_combat_start(IArena* arena, ICombat* combat, int side) {
 		if (!hero->has_artifact(orb.artifact)) continue;
 		queue_trigger_visual(arena, hero_unit, *orb.visual);
 		watch_new_stack(arena, army, orb.elemental, nullptr, orb.log, hero_unit);
-		add_stack(arena, army, side, orb.elemental, 10 + hero_unit->max_mana() / 5, 0, true);
+		add_stack(arena, army, side, orb.elemental, orb_amount(hero_unit), 0, true);
 	}
 	if (hero->artifact_set_count(ARTIFACT_SET_NECRO) >= 4 && hero->level() > 0) {
 		int hero_class = hero->hero_class();
@@ -212,7 +210,7 @@ static void __stdcall combat_start(int* manager) {
 	}
 	seen_spawns.clear();
 	encourage_time.clear();
-	if (!combat_has_script(manager)) return;
+	skill_routines_arena(nullptr);
 	IArena* arena = combat_arena(manager);
 	if (!arena) return;
 	ICombat* combat = arena->combat();
@@ -226,8 +224,14 @@ static void __stdcall combat_start(int* manager) {
 			if (unit && is_creature(unit)) starting_army[side][unit_name(combat, unit)] = unit->count();
 		}
 	}
+	// recorded on every machine: Guardian Angel reads them outside of the combat script
+	skill_routines_arena(arena);
+	if (!combat_has_script(manager)) return;
 	ability_routines_log_start(arena, combat);
-	for (int side = 0; side < 2; side++) side_combat_start(arena, combat, side);
+	for (int side = 0; side < 2; side++) {
+		skill_combat_start(arena, combat, side);
+		side_combat_start(arena, combat, side);
+	}
 }
 
 // The routines of the hero of the side that lost the unit.

@@ -186,6 +186,7 @@ void StartingEffects_init(pugi::xml_document& doc);
 void CombatCommands_init(pugi::xml_document& doc);
 void AbilityRoutines_init(pugi::xml_document& doc);
 void ArtifactRoutines_init(pugi::xml_document& doc);
+void SkillRoutines_init(pugi::xml_document& doc);
 void StaffOfTheSaint_init(pugi::xml_document& doc);
 void BarbarianCape_init(pugi::xml_document& doc);
 void RangersArmor_init(pugi::xml_document& doc);

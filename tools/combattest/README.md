@@ -19,7 +19,7 @@ spells, native `AbilityRoutines` …) without playing the adventure map.
 
 ## Scenarios
 
-Set `TEST_SCENARIO` at the top of `CombatTest.lua` (`ballista`, `treant`, `both`, `genji`, `war`, `axe`, `summon`, `moon`, `dragon`, `sentinel`: pick Haven for player 1) or add one to `TestScenarios()`:
+Set `TEST_SCENARIO` at the top of `CombatTest.lua` (`ballista`, `treant`, `both`, `genji`, `war`, `axe`, `summon`, `moon`, `dragon`, `sentinel`: pick Haven for player 1, `skills`, `imbue`: pick Preserve, `angel`: pick Haven) or add one to `TestScenarios()`:
 army, neutral enemy stacks (1 to 4), war machines, artifacts, skills, spells, level ups, stat changes.
 
 ## How it works

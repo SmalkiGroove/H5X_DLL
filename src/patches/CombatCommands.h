@@ -37,12 +37,20 @@ void post_remove_unit(IArena* arena, ICombatUnit* unit);
 // 0 = any. arrival: also shown on the unit then, nullptr = nothing.
 void set_atb_when_present(IArena* arena, const std::string& name, float atb, int count, const TriggerVisual* arrival);
 
+// A new stack of the side, in the column `offset` from its end, on any free row; summoned = gone after the combat.
+// Returns its script name.
+std::string add_stack(IArena* arena, ICombatArmy* army, int side, int type, int amount, int offset, bool summoned);
+
 // Script name of a unit, as the Lua GetUnits returns it.
 std::string unit_name(ICombat* combat, ICombatUnit* unit);
 // Machine type of a war machine unit (1 ballista), 0 for any other unit.
 int war_machine_type(ICombatUnit* unit);
 // A creature stack: neither a hero nor a war machine (the Lua CREATURE).
 bool is_creature(ICombatUnit* unit);
+// The ballista of the side, nullptr without one.
+ICombatUnit* side_ballista(ICombatArmy* side);
+// The hero has this script name (the Lua GetHeroName).
+bool is_hero_named(IHero* hero, const char* name);
 
 // The visuals below are queued, not run at once: a routine runs as soon as the engine has resolved an action, before
 // the screen has played it. The queue runs when the arena screen is idle again (CombatCommands_init hook).

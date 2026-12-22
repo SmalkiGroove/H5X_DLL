@@ -141,6 +141,7 @@ void init_patches(pugi::xml_document& doc) {
     CombatCommands_init(doc);            // OK
     AbilityRoutines_init(doc);             // OK
     ArtifactRoutines_init(doc);
+    SkillRoutines_init(doc);
 	StaffOfTheSaint_init(doc);             // OK
 	BarbarianCape_init(doc);               // OK
     RangersArmor_init(doc);                // OK

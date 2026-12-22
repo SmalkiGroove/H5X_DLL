@@ -10,6 +10,11 @@
 // loop over the new combat events, once the screen is idle again: the same test as the screen's own before it goes on
 // (0x0054B478). The events carry no timing for this (their visuals list is empty, +0x438 stays 0).
 
+// Summon columns: the offset from the hero's end of the battlefield (the Lua SummonCreatureSideOffset)
+static const int first_column = 2;
+static const int last_column = 15;
+static const int WAR_MACHINE_BALLISTA = 1;
+
 static const int manager_combat = 0x2A0;      // CCombat
 static const int manager_clock = 0x2B4;       // arena clock and camera sequence object (0x00559C30, 0x00559CC0)
 static const int manager_state = 0x2E0;       // screen state flags: 0x80 waiting for input, 0x10 playing an action
@@ -20,6 +25,7 @@ static const int manager_arena = 0x57C;       // NCombatArenaScript::ICombatAren
 typedef void(__thiscall* UnitValueCommandCtorFn)(int*, ICombatUnit**, void*);
 static const UnitValueCommandCtorFn set_atb_command_ctor = (UnitValueCommandCtorFn)0x00566800;    // CSetATBValue
 static const UnitValueCommandCtorFn set_mana_command_ctor = (UnitValueCommandCtorFn)0x0054EA30;   // CSetCombatCasterMana
+// CEnableCombatFinishChecksCmd has the same shape, with the combat in place of the unit
 
 // NWorld add stack command (vtable 0x00E17FF8, 0x30 bytes), posted by lua_SummonCreature / lua_AddCreature:
 // (army**, type*, count*, {x, y}*, name string*, flag* (their optional boolean), summoned*)
@@ -116,6 +122,8 @@ struct PendingArrival {
 	ICombatUnit* source;
 };
 static std::vector<PendingArrival> pending_arrivals;
+
+static int summon_count;   // for the script names of add_stack
 
 static void queue_visual(IArena* arena, CombatVisual visual) {
 	char* manager = (char*)arena - manager_arena;
@@ -311,15 +319,27 @@ static void run_pending_arrivals(char* manager) {
 		}
 		PendingArrival done = pending;
 		pending_arrivals.erase(pending_arrivals.begin() + i);
+		// two stacks of one creature awaited at once: this one is taken
+		for (PendingArrival& other : pending_arrivals) {
+			if (other.side == done.side && other.type == done.type) other.existing.push_back(arrived);
+		}
 		if (done.visual) queue_trigger_visual(arena, arrived, *done.visual);
 		if (done.log) queue_log_line(arena, *done.log, done.source, arrived, arrived->count());
 	}
 }
 
+static bool combat_screen_idle(int* manager) {
+	char* base = (char*)manager;
+	return !(*(unsigned*)(base + manager_state) & screen_busy_states) && !camera_busy(*(int**)(base + manager_clock));
+}
+
+static unsigned combat_screen_time(int* manager) {
+	return arena_time(*(int**)((char*)manager + manager_clock));
+}
+
 static void run_visuals(char* manager) {
 	if (pending_visuals.empty()) return;
-	if (*(unsigned*)(manager + manager_state) & screen_busy_states) return;
-	if (camera_busy(*(int**)(manager + manager_clock))) return;
+	if (!combat_screen_idle((int*)manager)) return;
 	unsigned now = arena_time(*(int**)(manager + manager_clock));
 
 	std::vector<CombatVisual> visuals;
@@ -422,6 +442,16 @@ void post_add_creature(IArena* arena, ICombatArmy* side, int type, int count, in
 	arena->post_command(command);
 }
 
+std::string add_stack(IArena* arena, ICombatArmy* army, int side, int type, int amount, int offset, bool summoned) {
+	std::string name = "side-" + std::to_string(side) + "_creature-" + std::to_string(type) + "_dll"
+		+ std::to_string(++summon_count);
+	int x = side == 0 ? first_column + offset : last_column - offset;
+	writeLog(INFO, "CombatRoutines: " + std::string(summoned ? "summon " : "add ") + std::to_string(amount)
+		+ " of creature " + std::to_string(type) + " for side " + std::to_string(side));
+	post_add_creature(arena, army, type, amount, x, -1, name, summoned);
+	return name;
+}
+
 void post_remove_unit(IArena* arena, ICombatUnit* unit) {
 	int* command = (int*)engine_alloc(0x10);
 	if (!command) return;
@@ -490,6 +520,20 @@ int war_machine_type(ICombatUnit* unit) {
 
 bool is_creature(ICombatUnit* unit) {
 	return unit->combat_stack() && !war_machine_type(unit);
+}
+
+ICombatUnit* side_ballista(ICombatArmy* side) {
+	SideUnits units(side);
+	for (int i = 0; i < units.size(); i++) {
+		ICombatUnit* unit = units[i];
+		if (unit && war_machine_type(unit) == WAR_MACHINE_BALLISTA) return unit;
+	}
+	return nullptr;
+}
+
+bool is_hero_named(IHero* hero, const char* name) {
+	const char** script_name = hero->script_name();
+	return script_name && script_name[0] && std::string(script_name[0], script_name[1]) == name;
 }
 
 typedef void(__thiscall* ArmyUnitsFn)(ICombatArmy*, int*);

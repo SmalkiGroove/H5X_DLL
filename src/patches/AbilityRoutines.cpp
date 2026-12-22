@@ -5,6 +5,7 @@
 #include "ArtifactRoutines.h"
 #include "CombatCommands.h"
 #include "LuaScript.h"
+#include "SkillRoutines.h"
 #include <map>
 
 // CREATURE ABILITY ROUTINES (ported from the combat Lua, abilities-routines-combat.lua)
@@ -38,10 +39,6 @@ void AbilityRoutines_init(pugi::xml_document& doc) {
 
 static const int combat_start_time = 10000;   // time of the combat start effects (same as ModStartingEffects.cpp)
 
-enum {
-	WAR_MACHINE_BALLISTA = 1
-};
-
 static const int ballista_column_attacker = 2;
 static const int ballista_column_step = 13;       // defender column = attacker column + 13
 static const float ballista_atb = 2.0f;           // capped at 1.25 by the engine
@@ -74,18 +71,8 @@ void ability_routines_log_start(IArena* arena, ICombat* combat) {
 	}
 }
 
-// The ballista of the unit's side, nullptr without one (collect_all_combat_units gives the creatures only).
-static ICombatUnit* side_ballista(ICombatUnit* unit) {
-	SideUnits units(unit->side());
-	for (int i = 0; i < units.size(); i++) {
-		ICombatUnit* other = units[i];
-		if (other && war_machine_type(other) == WAR_MACHINE_BALLISTA) return other;
-	}
-	return nullptr;
-}
-
 static void ballista_commander(int* manager, ICombatCreature* unit) {
-	ICombatUnit* ballista = side_ballista(unit);
+	ICombatUnit* ballista = side_ballista(unit->side());
 	if (!ballista) { writeLog(INFO, "BallistaCommander: no ballista on the side of the unit"); return; }
 
 	ICombat* combat = (ICombat*)unit->combat();
@@ -121,6 +108,7 @@ static void __stdcall combat_turn(int* manager, ICombatUnit* unit) {
 	last_turn_unit = unit;
 	if (engine_object_released((int*)unit)) return;
 	artifact_routines_turn(manager, unit);
+	skill_routines_turn(manager, unit);
 	if (!unit->combat_stack()) return;                              // creature abilities only
 	if (((ICombatCreature*)unit)->has_ability(ABILITY_BALLISTA_COMMANDER)) {
 		writeLog(INFO, "BallistaCommander: turn of a unit with the ability");

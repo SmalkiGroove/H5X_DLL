@@ -49,6 +49,17 @@ static const TriggerVisual raelag_dragon_stack_visual = { nullptr, 0, "happy" };
 // Ballista Commander, on the commanding stack
 static const TriggerVisual ballista_commander_visual = { "/Text/Game/Scripts/Combat/BallistaCommander.txt", 0, "happy" };
 
+// Skills. The signs are their names, those of Shatter Magic with the mastery (index 0 = basic).
+static const TriggerVisual shatter_magic_visual[3] = {       // on each enemy that loses mana
+	{ "/Text/Game/Skills/Common/ShatterMagic/1/Name.txt", SPELL_DISPEL, nullptr },
+	{ "/Text/Game/Skills/Common/ShatterMagic/2/Name.txt", SPELL_DISPEL, nullptr },
+	{ "/Text/Game/Skills/Common/ShatterMagic/3/Name.txt", SPELL_DISPEL, nullptr },
+};
+static const TriggerVisual rush_visual = { nullptr, 0, nullptr, "GOOD_MORALE" };        // on the boosted stack
+static const TriggerVisual imbue_ballista_visual = { nullptr, 0, nullptr };             // on the ballista, every hero turn
+static const TriggerVisual houndmasters_visual = { nullptr, 0, nullptr };               // summon: nothing is added
+static const TriggerVisual elemental_balance_visual = { nullptr, 0, nullptr };          // summon: nothing is added
+
 // Combat log lines, one per trigger
 static const TriggerLog magic_stick_log = { "/Text/Game/Artifacts/BeginnerMagicStick/Name.txt",
 	L"{source} restores {value} mana." };
@@ -86,3 +97,18 @@ static const TriggerLog ballista_commander_log = { "/Text/Game/Creatures/Creatur
 	L"The ballista takes over the turn of {source}." };
 static const TriggerLog rage_of_the_forest_log = { "/Text/Game/Creatures/Creature_abilities/Rage_of_the_forest/name.txt",
 	L"{source} enraged from the start." };
+static const TriggerLog shatter_magic_log[3] = {
+	{ "/Text/Game/Skills/Common/ShatterMagic/1/Name.txt", L"{target} loses {value} mana." },
+	{ "/Text/Game/Skills/Common/ShatterMagic/2/Name.txt", L"{target} loses {value} mana." },
+	{ "/Text/Game/Skills/Common/ShatterMagic/3/Name.txt", L"{target} loses {value} mana." },
+};
+static const TriggerLog rush_log = { "/Text/Game/Skills/Common/Training/Rush/Name.txt",
+	L"{target} starts with a full ATB." };
+static const TriggerLog imbue_ballista_log = { "/Text/Game/Skills/Unique/Avenger/ImbueBallista/Name.txt",
+	L"{source}'s ballista is ready again." };
+static const TriggerLog houndmasters_log = { "/Text/Game/Skills/Common/WarMachines/Houndmasters/Name.txt",
+	L"{source} summons {target} ({value})." };
+static const TriggerLog elemental_balance_log = { "/Text/Game/Skills/Common/NaturalMagic/ElementalBalance/Name.txt",
+	L"{source} summons {target} ({value})." };
+static const TriggerLog guardian_angel_log = { "/Text/Game/Skills/Unique/Courage/GuardianAngel/Name.txt",
+	L"An Archangel resurrects {target}." };

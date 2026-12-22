@@ -108,7 +108,7 @@ struct Combat_vtable {
 	int* call_148;
 	int* call_152;
 	int* call_156;
-	int* call_160;
+	GetInt get_animation_end; // 0xA0 (160) - 0x00AF25C0, the time the last animation of the two armies ends
 	int* call_164;
 	int* call_168;
 	int* call_172;
@@ -119,8 +119,8 @@ struct Combat_vtable {
 	int* call_192;
 	int* call_196;
 	int* call_200;
-	int* call_204;
-	int* call_208;
+	GetFlag get_finish_checks; // 0xCC (204) - 0x00AF7EE0, returns [this+0x144]: the end of combat checks are on
+	int* set_finish_checks; // 0xD0 (208) - 0x00AF1960, thiscall(bool): writes it (lua EnableAutoFinish)
 	int* call_212;
 	int* call_216;
 	int* call_220;
@@ -192,6 +192,12 @@ struct ICombat {
 	// side: 0 attacker, 1 defender
 	ICombatArmy* army(int side) {
 		return (ICombatArmy*)instance->get_army((int*)this, side == 0 ? 1 : 0);
+	}
+	int animation_end() {
+		return instance->get_animation_end((int*)this);
+	}
+	bool finish_checks() {
+		return instance->get_finish_checks((int*)this);
 	}
 	bool is_silent() {
 		return instance->is_silent((int*)this);

@@ -233,6 +233,61 @@ struct CombatArmy_vtable {
 	GetPtr get_owner; // 0x04 (4) - 0x004D8F00, returns [this+0xC]: IPlayer, nullptr for neutrals
 	int* call_8;
 	GetPtr get_combat_hero; // 0x0C (12) - 0x004D8F50, returns [this+0x10]: ICombatHeroInterface (Hero.h), nullptr without a hero
+	int* call_16;
+	int* call_20;
+	int* call_24;
+	int* call_28;
+	int* call_32;
+	int* call_36;
+	int* call_40;
+	int* call_44;
+	int* call_48;
+	int* call_52;
+	int* call_56;
+	int* call_60;
+	int* call_64;
+	int* call_68;
+	int* call_72;
+	int* call_76;
+	int* call_80;
+	int* call_84;
+	int* call_88;
+	int* call_92;
+	int* call_96;
+	int* call_100;
+	int* call_104;
+	int* call_108;
+	int* call_112;
+	int* call_116;
+	int* call_120;
+	int* call_124;
+	int* call_128;
+	int* call_132;
+	int* call_136;
+	int* call_140;
+	int* call_144;
+	int* call_148;
+	int* call_152;
+	int* call_156;
+	int* call_160;
+	int* call_164;
+	int* call_168;
+	int* call_172;
+	int* call_176;
+	int* call_180;
+	int* call_184;
+	int* call_188;
+	int* call_192;
+	int* call_196;
+	int* call_200;
+	int* call_204;
+	int* call_208;
+	int* call_212;
+	int* call_216;
+	int* call_220;
+	int* call_224;
+	int* call_228;
+	GetFlag has_no_units; // 0xE8 (232) - 0x004D8B00, no unit of the side is left to fight (end of combat check)
 };
 
 struct ICombatArmy {
@@ -244,6 +299,16 @@ struct ICombatArmy {
 	// ICombatHeroInterface (Hero.h); combat_creature_detail::combat_hero_from_outer gives its CombatUnit
 	int* combat_hero() {
 		return instance->get_combat_hero((int*)this);
+	}
+	bool has_no_units() {
+		return instance->has_no_units((int*)this);
+	}
+	// Guardian Angel already came for this side ([this+0x35], set by 0x004DA030 before the effect of a defeat)
+	bool guardian_angel_used() {
+		return *((char*)this + 0x35) != 0;
+	}
+	void set_guardian_angel_used() {
+		*((char*)this + 0x35) = 1;
 	}
 };
 
