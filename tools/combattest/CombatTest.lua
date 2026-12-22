@@ -1,0 +1,234 @@
+-- H5X combat test map script (built into H5X_CombatTest.h5m by build_map.py)
+--
+-- Starts a battle right after the map loads, so a combat mechanic can be tested without playing the
+-- adventure map: the first hero of the first human player gets the army of the chosen scenario and
+-- fights neutral stacks. When the battle ends (and the hero is still on the map) the scenario starts
+-- again after a short pause. Do not retreat: a retreating hero leaves the map.
+--
+-- Choose the scenario with TEST_SCENARIO below, add your own in TestScenarios. A scenario has:
+--   army          { {creature, count}, ... }   the hero's army (everything else is removed)
+--   enemy         { {creature, count}, ... }   neutral stacks of the other side (up to 7)
+--   war_machines  { WAR_MACHINE_*, ... }       war machines given to the hero (optional)
+--   artifacts     { ARTIFACT_*, ... }          artifacts given to the hero (optional)
+--   skills        { SKILL_* / PERK_*, ... }    skills or perks given to the hero (optional)
+--   spells        { SPELL_*, ... }             spells taught to the hero (optional)
+--   levels        number of level ups (optional)
+--   stats         { {STAT_*, amount}, ... }    stat changes (optional)
+
+TEST_SCENARIO = "sentinel"
+TEST_RESTART = not nil        -- start the scenario again after each battle
+TEST_RESTART_DELAY = 25       -- adventure map steps (about 0.2 s each)
+
+-- the map script runs before the mod's constants (CREATURE_*, ...) are defined: build the table when needed
+function TestScenarios()
+	return {
+	-- Marksman (ability Ballista Commander) next to the ballista: watch H5.log for "BallistaCommander:"
+	ballista = {
+		army = { {CREATURE_MARKSMAN, 40} },
+		war_machines = { WAR_MACHINE_BALLISTA },
+		enemy = { {CREATURE_SKELETON, 80}, {CREATURE_WALKING_DEAD, 40} },
+	},
+	-- Anger Treant (ability Rage of the Forest): attack up, defense halved, initiative, no entangle
+	treant = {
+		army = { {CREATURE_ANGER_TREANT, 6} },
+		enemy = { {CREATURE_SKELETON, 80}, {CREATURE_WALKING_DEAD, 40} },
+	},
+	-- both abilities, plus a plain stack to compare
+	both = {
+		army = { {CREATURE_MARKSMAN, 40}, {CREATURE_ANGER_TREANT, 6}, {CREATURE_FOOTMAN, 30} },
+		war_machines = { WAR_MACHINE_BALLISTA },
+		enemy = { {CREATURE_SKELETON, 80}, {CREATURE_WALKING_DEAD, 40}, {CREATURE_GOBLIN, 60} },
+	},
+	-- Artifact routines: small enemy stacks die fast, H5.log "ArtifactRoutines: ..."
+	-- Genji 4: each enemy stack killed gives the hero +50 mana and the next turn
+	genji = {
+		army = { {CREATURE_MARKSMAN, 30} },
+		artifacts = { ARTIFACT_GENJIS_HAT, ARTIFACT_GENJIS_VEST, ARTIFACT_GENJIS_SANDALS, ARTIFACT_GENJIS_SILKSWORD },
+		spells = { SPELL_MAGIC_ARROW },
+		stats = { {STAT_KNOWLEDGE, 10}, {STAT_SPELL_POWER, 10} },
+		enemy = { {CREATURE_GOBLIN, 3}, {CREATURE_SKELETON, 3}, {CREATURE_WALKING_DEAD, 3}, {CREATURE_SKELETON, 150} },
+	},
+	-- War 4: each enemy stack killed lets the tier 1-3 stacks act next. Harness: +5% max mana per hero turn
+	war = {
+		army = { {CREATURE_MARKSMAN, 30}, {CREATURE_FOOTMAN, 20}, {CREATURE_PEASANT, 50} },
+		artifacts = { ARTIFACT_WAR_DRUMS, ARTIFACT_NECKLACE_OF_VICTORY, ARTIFACT_WAR_BANNER, ARTIFACT_WAR_HORN,
+			ARTIFACT_RUNIC_WAR_HARNESS },
+		spells = { SPELL_MAGIC_ARROW },
+		stats = { {STAT_KNOWLEDGE, 10}, {STAT_SPELL_POWER, 10} },
+		enemy = { {CREATURE_GOBLIN, 3}, {CREATURE_SKELETON, 3}, {CREATURE_WALKING_DEAD, 3}, {CREATURE_SKELETON, 150} },
+	},
+	-- Summons at the combat start: the four orbs, Necro 4 and Bestial 4 (their slots don't overlap)
+	summon = {
+		army = { {CREATURE_MARKSMAN, 30} },
+		artifacts = { ARTIFACT_ORB_OF_AIR, ARTIFACT_ORB_OF_EARTH, ARTIFACT_ORB_OF_FIRE, ARTIFACT_ORB_OF_WATER,
+			ARTIFACT_STAFF_OF_THE_NETHERWORLD, ARTIFACT_HELM_OF_THE_LICH, ARTIFACT_DEATH_KNIGHT_BOOTS,
+			ARTIFACT_RING_OF_THE_UNREPENTANT, ARTIFACT_NECKLACE_OF_THE_EAGLE, ARTIFACT_SHIELD_OF_THE_WOLF,
+			ARTIFACT_CUIRASS_OF_THE_STAG, ARTIFACT_WRAPS_OF_THE_OWL },
+		levels = 9,
+		stats = { {STAT_KNOWLEDGE, 10} },
+		enemy = { {CREATURE_SKELETON, 150} },
+	},
+	-- Moon Charm and Dragon 4: let the peasants die (they come back), Dragon 4 answers the first death of either side
+	moon = {
+		army = { {CREATURE_PEASANT, 30}, {CREATURE_MARKSMAN, 30} },
+		artifacts = { ARTIFACT_MOON_CHARM, ARTIFACT_DRAGON_SCALE_ARMOR, ARTIFACT_DRAGON_SCALE_SHIELD,
+			ARTIFACT_DRAGON_BONE_GRAVES, ARTIFACT_DRAGON_TALON_CROWN },
+		levels = 4,
+		enemy = { {CREATURE_SKELETON, 200}, {CREATURE_WALKING_DEAD, 60} },
+	},
+	-- Dragon 8: the Legendary Dragon comes at the combat start with 100% ATB
+	dragon = {
+		army = { {CREATURE_MARKSMAN, 30} },
+		artifacts = { ARTIFACT_DRAGON_SCALE_ARMOR, ARTIFACT_DRAGON_SCALE_SHIELD, ARTIFACT_DRAGON_BONE_GRAVES,
+			ARTIFACT_DRAGON_WING_MANTLE, ARTIFACT_DRAGON_TEETH_NECKLACE, ARTIFACT_DRAGON_TALON_CROWN,
+			ARTIFACT_DRAGON_EYE_RING, ARTIFACT_DRAGON_FLAME_TONGUE },
+		levels = 4,
+		enemy = { {CREATURE_SKELETON, 150} },
+	},
+	-- Sentinel's Blade and Haven 4 (pick Haven for player 1 in the map setup): the Angels cast Encourage at their
+	-- turn; cast Blade Barrier next to enemy stacks, they attack it at the next turn
+	sentinel = {
+		army = { {CREATURE_ANGEL, 5}, {CREATURE_FOOTMAN, 40}, {CREATURE_MARKSMAN, 30} },
+		artifacts = { ARTIFACT_SENTINELS_BLADE, ARTIFACT_SENTINELS_BREASTPLATE, ARTIFACT_SENTINELS_HELM,
+			ARTIFACT_SENTINELS_BOOTS },
+		stats = { {STAT_KNOWLEDGE, 10}, {STAT_SPELL_POWER, 10} },    -- Blade Barrier comes from the Blade
+		enemy = { {CREATURE_SKELETON, 150}, {CREATURE_WALKING_DEAD, 60}, {CREATURE_GOBLIN, 100} },
+	},
+	-- War Axe: +25% of the missing mana per enemy stack killed
+	axe = {
+		army = { {CREATURE_MARKSMAN, 30} },
+		artifacts = { ARTIFACT_RUNIC_WAR_AXE },
+		spells = { SPELL_MAGIC_ARROW },
+		stats = { {STAT_KNOWLEDGE, 10}, {STAT_SPELL_POWER, 10} },
+		enemy = { {CREATURE_GOBLIN, 3}, {CREATURE_SKELETON, 3}, {CREATURE_WALKING_DEAD, 3}, {CREATURE_SKELETON, 150} },
+	},
+}
+end
+
+function TestLog(text)
+	print("[CombatTest] "..text)
+end
+
+function TestFindHero()
+	for player = 1,8 do
+		if IsHumanPlayer(player) then
+			for i,hero in GetPlayerHeroes(player) do return hero end
+		end
+	end
+	return nil
+end
+
+function TestSetupHero(hero, sc)
+	LogThreadError("TestSetupHero", hero)
+	-- add the scenario stacks first so the army is never empty, then drop everything else
+	local want = {}
+	for i,s in sc.army do
+		AddHeroCreatures(hero, s[1], s[2], -1)
+		want[s[1]] = (want[s[1]] or 0) + s[2]
+	end
+	sleep(2)
+	-- drop every other stack, checking the result (removals are applied with the next segment)
+	for try = 1,5 do
+		local extra = 0
+		local army = GetHeroArmy(hero)
+		for i = 1,7 do
+			local c = army[i]
+			if c and c ~= 0 then
+				local have = GetHeroCreatures(hero, c)
+				local keep = want[c] or 0
+				TestLog("  army slot "..i..": creature "..c.." x"..have.." (keep "..keep..")")
+				if have > keep then
+					RemoveHeroCreatures(hero, c, have - keep)
+					extra = extra + 1
+					sleep(1)
+				end
+			end
+		end
+		if extra == 0 then break end
+		sleep(3)
+	end
+	if sc.war_machines then
+		for i,wm in sc.war_machines do GiveHeroWarMachine(hero, wm) end
+	end
+	if sc.levels then
+		for i = 1,sc.levels do LevelUpHero(hero) sleep(1) end
+	end
+	if sc.stats then
+		for i,s in sc.stats do ChangeHeroStat(hero, s[1], s[2]) end
+	end
+	if sc.skills then
+		for i,s in sc.skills do GiveHeroSkill(hero, s) sleep(1) end
+	end
+	if sc.spells then
+		for i,s in sc.spells do TeachHeroSpell(hero, s) end
+	end
+	if sc.artifacts then
+		for i,a in sc.artifacts do GiveArtefact(hero, a) end
+	end
+	sleep(2)
+	-- owned but not equipped = in the backpack (the slot was taken)
+	if sc.artifacts then
+		for i,a in sc.artifacts do
+			TestLog("  artifact "..a..": owned "..(HasArtefact(hero, a) and 1 or 0)..
+				", equipped "..(HasArtefact(hero, a, 1) and 1 or 0))
+		end
+	end
+end
+
+function TestStartBattle(hero, sc)
+	local n = 0
+	for i,e in sc.enemy do n = n + 1 end
+	-- StartCombat(hero, enemyHero, stacks, creature1, count1, ...)
+	if n == 1 then
+		StartCombat(hero, nil, 1, sc.enemy[1][1], sc.enemy[1][2])
+	elseif n == 2 then
+		StartCombat(hero, nil, 2, sc.enemy[1][1], sc.enemy[1][2], sc.enemy[2][1], sc.enemy[2][2])
+	elseif n == 3 then
+		StartCombat(hero, nil, 3, sc.enemy[1][1], sc.enemy[1][2], sc.enemy[2][1], sc.enemy[2][2],
+			sc.enemy[3][1], sc.enemy[3][2])
+	elseif n == 4 then
+		StartCombat(hero, nil, 4, sc.enemy[1][1], sc.enemy[1][2], sc.enemy[2][1], sc.enemy[2][2],
+			sc.enemy[3][1], sc.enemy[3][2], sc.enemy[4][1], sc.enemy[4][2])
+	else
+		TestLog("a scenario needs 1 to 4 enemy stacks")
+	end
+end
+
+function TestRun()
+	LogThreadError("TestRun")
+	local sc = TestScenarios()[TEST_SCENARIO]
+	if not sc then TestLog("unknown scenario "..TEST_SCENARIO) return end
+	local hero = TestFindHero()
+	if not hero then TestLog("no hero found for a human player") return end
+	TestLog("scenario "..TEST_SCENARIO.." with hero "..hero)
+	TestSetupHero(hero, sc)
+	TestStartBattle(hero, sc)
+end
+
+function TestMain()
+	LogThreadError("TestMain")
+	-- wait for the mod's startup (scripts, hero initialization, starting armies)
+	while not (Init and HEROES and InitializeArmy) do sleep(5) end
+	sleep(40)
+	TestHookResults()
+	TestRun()
+end
+
+function TestAfterCombat()
+	LogThreadError("TestAfterCombat")
+	sleep(TEST_RESTART_DELAY)
+	TestRun()
+end
+
+-- run after the mod's own combat results handler (registered by name, so redefining it is enough)
+function TestHookResults()
+	if CombatResultsHandler and not TEST_OLD_RESULTS_HANDLER then
+		TEST_OLD_RESULTS_HANDLER = CombatResultsHandler
+		function CombatResultsHandler(combatIndex)
+			TEST_OLD_RESULTS_HANDLER(combatIndex)
+			if TEST_RESTART then startThread(TestAfterCombat) end
+		end
+	end
+end
+
+startThread(TestMain)

@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "LuaScript.h"
+#include "CombatCommands.h"
 #include "structs/Combat.h"
 
 // LUA: UnitCastAreaSpell(unit, spell, x, y) accepts -1 for x and / or y, like SummonCreature
@@ -11,30 +12,14 @@
 
 void LuaCastAreaSpellCall();
 
-int LuaCastAreaSpell_call = 0x0056A027;     // call FUN_00566940 in lua_UnitCastAreaSpell
-int LuaCastAreaSpell_func = 0x00566940;     // thiscall(ecx caster, eax target unit = 0; arena, spell, cell*), ret 0Ch
+int LuaCastAreaSpell_call = 0x0056A027;     // call FUN_00566940 in lua_UnitCastAreaSpell (cast_spell_command)
 
 void LuaCastAreaSpell_init(pugi::xml_document& doc) {
 	assembly_patches.push_back({ PATCH_CALL, LuaCastAreaSpell_call, 5, LuaCastAreaSpellCall, 0, 0, 0 });
 }
 
-static bool vanilla_cast(int* caster, int target, int* arena, int spell, int* cell) {
-	char result;
-	__asm
-	{
-		push cell
-		push spell
-		push arena
-		mov eax, target
-		mov ecx, caster
-		call [LuaCastAreaSpell_func]
-		mov result, al
-	}
-	return result != 0;
-}
-
-static bool __stdcall cast_area_spell(int* caster, int target, int* arena, int spell, int* cell) {
-	if (cell[0] != -1 && cell[1] != -1) return vanilla_cast(caster, target, arena, spell, cell);
+static bool __stdcall cast_area_spell(int* caster, int* target, int* arena, int spell, int* cell) {
+	if (cell[0] != -1 && cell[1] != -1) return cast_spell_command(caster, target, arena, spell, cell);
 	ICombat* combat = ((IArena*)arena)->combat();
 	int width = 0, height = 0;
 	combat->grid_size(&width, &height);
@@ -51,7 +36,7 @@ static bool __stdcall cast_area_spell(int* caster, int target, int* arena, int s
 		int candidate = cells[pick];
 		cells[pick] = cells[left - 1];
 		int target_cell[2] = { candidate / 0x10000, candidate % 0x10000 };
-		if (vanilla_cast(caster, target, arena, spell, target_cell)) return true;
+		if (cast_spell_command(caster, target, arena, spell, target_cell)) return true;
 	}
 	writeLog(INFO, "LuaCastAreaSpell: no valid cell for spell " + std::to_string(spell) + " at ("
 		+ std::to_string(cell[0]) + "," + std::to_string(cell[1]) + "), nothing cast");

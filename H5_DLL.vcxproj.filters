@@ -509,6 +509,15 @@
     <ClCompile Include="src\patches\ModStartingEffects.cpp">
       <Filter>Source Files\patches\Functions</Filter>
     </ClCompile>
+    <ClCompile Include="src\patches\AbilityRoutines.cpp">
+      <Filter>Source Files\patches\Functions</Filter>
+    </ClCompile>
+    <ClCompile Include="src\patches\ArtifactRoutines.cpp">
+      <Filter>Source Files\patches\Functions</Filter>
+    </ClCompile>
+    <ClCompile Include="src\patches\CombatCommands.cpp">
+      <Filter>Source Files\patches\Functions</Filter>
+    </ClCompile>
     <ClCompile Include="src\patches\StaffOfTheSaint.cpp">
       <Filter>Source Files\patches\Artefacts</Filter>
     </ClCompile>

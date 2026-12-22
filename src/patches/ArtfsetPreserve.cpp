@@ -6,7 +6,7 @@
 
 // SYLVAN ARTIFACT SET (12)
 // 4: hero's effective spellpower is doubled for nature spells (applied by ModEffectiveSpellpower.cpp), and the hero
-//    learns the nature spells of tiers 1 to 3 (ArtfsetExpand.cpp)
+//    learns the nature spells of tiers 1 to 3 (ArtfsetExpand.cpp), usable without mastery
 // 4 Sylvan: Sylvan creatures deal +20% damage to the hero's favored enemies (added to Forest Guardian's bonus)
 // 6: creatures always roll good luck (replaces the vanilla Supernatural Luck skill check, the enemy's skill 0xA7
 //    still cancels it)
@@ -57,7 +57,7 @@ static bool is_favored_enemy(IHero* hero, ICreature* creature) {
 void artfset_sylvan_teach_spells(IHero* hero) {
 	if (sylvan_pieces(hero) < 4) return;
 	for (int spell : sylvan4_spells)
-		hero->learn_spell(spell);
+		hero->learn_spell(spell, true);
 }
 
 bool artfset_sylvan_spellpower_doubled(IHero* hero, int* spell) {

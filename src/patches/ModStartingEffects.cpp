@@ -2,12 +2,15 @@
 #include "types/Artifacts.h"
 #include "types/Spells.h"
 #include "Artfset.h"
+#include "AbilityRoutines.h"
 
 // EFFECTS PUT ON EVERY CREATURE AT COMBAT START BY THE ENEMY HERO (neutrals included)
 // Frost set (21), 4 pieces : Frozen (ArtfsetFrost.cpp)
 // Spirit set (26), 5 pieces : Sorrow for the whole combat (ArtfsetSpirit.cpp)
 // (159) Shackles of the Last Man : effect SPELL_EFFECT_SHACKLES_OF_THE_LAST_MAN on the enemy creatures, display only
 //       (the -2 attack / defense are ModAttack.cpp / ModDefense.cpp)
+//
+// The hook also runs the creature ability routines active from the combat start (AbilityRoutines.cpp).
 //
 // Effects with an H5X spell ID (353 and above) need the spell table expansion of the exe
 // (heroes-expansion/game_binary/patches/h5toe/h5m_spells-count.yml): they are skipped while func_GetSpellCount
@@ -39,6 +42,7 @@ static void add_display_effect(ICombatUnit* unit, int effect, ICombatUnit* caste
 // creature = CCombatCreature (CombatUnit at +4 + [[+4]+8])
 static void __fastcall starting_effects(char* creature) {
 	ICombatUnit* unit = (ICombatUnit*)(creature + 4 + *(int*)(*(int*)(creature + 4) + 8));
+	ability_routines_combat_start(unit);  // creature abilities active from the start (AbilityRoutines.cpp)
 	// enemy side (vtable +0x10) -> its NWorld::ICombatHero (vtable +0x0C)
 	ICombatHero* enemy = combat_creature_detail::combat_hero_from_outer(combat_creature_detail::side_combat_hero(unit->enemy_side()));
 	if (!enemy) return;

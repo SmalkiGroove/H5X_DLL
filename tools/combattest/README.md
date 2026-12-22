@@ -1,0 +1,38 @@
+# Combat test map
+
+`H5X_CombatTest.h5m` starts a battle by itself, to test combat mechanics (creature abilities, artifacts,
+spells, native `AbilityRoutines` …) without playing the adventure map.
+
+## Use
+
+1. Build the map (rebuild it after every change of `CombatTest.lua`):
+   ```
+   python tools/combattest/build_map.py
+   ```
+   It writes `H5X_CombatTest.h5m` into `G:\__H5__\H5Xdev\Maps` and `G:\__H5__\heroes-expansion\maps`.
+2. Start H5X, single player, map `H5X_CombatTest`, play as **player 1** (human). Any other human slot works too:
+   the script takes the first hero of the first human player.
+3. About 10 s after the map opens the battle starts. When it ends, the scenario restarts after a short pause
+   (`TEST_RESTART`). Do not retreat: the hero would leave the map.
+4. Read `bin\H5.log` (DLL patches, `BallistaCommander: ...`, `ArtifactRoutines: ...`) and the game console / `Documents\...\Logs` for
+   `[CombatTest]` lines.
+
+## Scenarios
+
+Set `TEST_SCENARIO` at the top of `CombatTest.lua` (`ballista`, `treant`, `both`, `genji`, `war`, `axe`, `summon`, `moon`, `dragon`, `sentinel`: pick Haven for player 1) or add one to `TestScenarios()`:
+army, neutral enemy stacks (1 to 4), war machines, artifacts, skills, spells, level ups, stat changes.
+
+## How it works
+
+- The base is `00-test.h5m` (two towns, a random hero in each town at the start). The builder renames the folder,
+  points `map.xdb` at `MapScript.xdb` → `CombatTest.lua` and writes the zip with sizes in the local headers
+  (a zip with data descriptors is rejected by the game's map list and the editor).
+- The map script waits for the mod's start-up (`advmap-manager.lua`, `InitializeArmy`), sets the hero up, then calls
+  the engine `StartCombat(hero, nil, stacks, creature1, count1, ...)`: a fight against neutral stacks, with the
+  hero as attacker, using the mod's combat scripts.
+- It wraps the mod's `CombatResultsHandler` (the trigger is registered by name) to restart the scenario.
+
+## Tested
+
+The `ballista` and `treant` scenarios run in game (2026-12-20): the hero is found, the army is cleaned up, the
+battle starts at once and restarts after each fight. `both` has not been run.

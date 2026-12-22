@@ -31,6 +31,8 @@ enum {
 	CombatCreature_vbptr_offset = 0x144
 };
 
+typedef int(__thiscall* PlayEffectFn)(int*, int, int*, int*, int, int);
+
 struct CombatUnit_vtable {
 	GetInt get_unit_kind; // 0x000 (0) - hero 0x00A83AA0 (no Ghidra function: mov eax,0x2; ret); creature 0x008B1E10 func_CombatCreature_GetUnitKind (mov eax,0x1; ret)
 	int* scalar_deleting_dtor; // 0x004 (4) - 0x008AEDC0 [shared] func_CombatUnit_ScalarDeletingDtor
@@ -45,7 +47,7 @@ struct CombatUnit_vtable {
 	CheckValue get_active_buff; // 0x028 (40) - 0x00A6D330 [shared] func_CombatUnit_GetActiveBuff
 	int* get_buff_stack_state; // 0x02C (44) - 0x00A6D380 [shared] func_CombatUnit_GetBuffStackState
 	int* collect_linked_buff_ids; // 0x030 (48) - 0x00A6EEE0 [shared] func_CombatUnit_CollectLinkedBuffIds
-	int* get_name_wstring; // 0x034 (52) - hero 0x00BBFE30 func_CombatHero_GetNameWString — calls IHero+0x268; creature 0x008A3240 func_CombatCreature_GetNameWString
+	GetNameWString get_name_wstring; // 0x034 (52) - thiscall(engine wstring* out), ret 4: constructs out, returns it; hero 0x00BBFE30 func_CombatHero_GetNameWString — calls IHero+0x268; creature 0x008A3240 func_CombatCreature_GetNameWString
 	int* play_anim_simple; // 0x038 (56) - 0x00A69E20 [shared] func_CombatUnit_PlayAnimSimple
 	int* get_anim_position; // 0x03C (60) - 0x00A69E60 [shared] func_CombatUnit_GetAnimPosition
 	int* get_position_2d; // 0x040 (64) - 0x00A6A040 [shared] func_CombatUnit_GetPosition2D — thiscall(int* out), ret 4: out = {x, y} tile ([this-0x50], [this-0x4C]); a size n unit covers x-n+1..x, y-n+1..y
@@ -63,16 +65,16 @@ struct CombatUnit_vtable {
 	GetPtr get_combat_stack; // 0x070 (112) - hero 0x00C98940 func_CombatUnit_ReturnZero (xor eax,eax; ret); creature 0x008AE260 (no Ghidra function) — combat stack interface (NWorld::ICombatCreature, complete +0xA0; ICombatStack in Creature.h), 0 for heroes
 	GetPtr get_combat_hero; // 0x074 (116) - hero 0x00BC2B30 (no Ghidra function); creature 0x00C98940 func_CombatUnit_ReturnZero (xor eax,eax; ret) — hero: 0x00BC2B30 returns this-0x7C, ICombatHeroInterface (Hero.h, complete +0xA0), whose slot 0 returns the IHero
 	int* get_combat_hero_alt; // 0x078 (120) - hero 0x00BC2B30 (no Ghidra function); creature 0x00C98940 func_CombatUnit_ReturnZero (xor eax,eax; ret)
-	int* stub_return_zero_a; // 0x07C (124) - 0x00C98940 [shared] func_CombatUnit_ReturnZero (xor eax,eax; ret)
+	GetPtr get_war_machine; // 0x07C (124) - hero / creature 0x00C98940 func_CombatUnit_ReturnZero (xor eax,eax; ret); war machine: its war machine object (non-null = the unit is a war machine, Lua unit type 2; lua_GetWarMachineType reads the machine type at [vtable slot 0 of it ()] +0x1C: 1 ballista, 2 catapult, 3 first aid tent)
 	int* stub_return_zero_b; // 0x080 (128) - 0x00C98940 [shared] func_CombatUnit_ReturnZero (xor eax,eax; ret)
 	int* stub_return_zero_c; // 0x084 (132) - 0x00C98940 [shared] func_CombatUnit_ReturnZero (xor eax,eax; ret)
 	int* stub_return_zero_d; // 0x088 (136) - 0x00C98940 [shared] func_CombatUnit_ReturnZero (xor eax,eax; ret)
-	int* stub_return_zero_e; // 0x08C (140) - 0x00C98940 [shared] func_CombatUnit_ReturnZero (xor eax,eax; ret)
+	GetPtr get_spawn; // 0x08C (140) - hero / creature 0x00C98940 func_CombatUnit_ReturnZero; spell spawn (NWorld::CCombatSpawn, vtable 0x00E502AC, unit kind 9, size 1): 0x008B18D0 returns this-0xF8 - non-null = the unit is a spawned object (Lua unit type 4, SPELL_SPAWN: blade barriers...)
 	int* stub_return_zero_f; // 0x090 (144) - 0x00C98940 [shared] func_CombatUnit_ReturnZero (xor eax,eax; ret)
 	int* refresh_unit_data; // 0x094 (148) - 0x008AEDE0 [shared] func_CombatUnit_RefreshUnitData
 	int* on_combat_event; // 0x098 (152) - 0x00A70650 [shared] func_CombatUnit_OnCombatEvent
 	int* schedule_linked_spell_fx; // 0x09C (156) - hero 0x00BC0EB0 func_CombatHero_ScheduleLinkedSpellFx; creature 0x008AAAA0 func_CombatCreature_ScheduleLinkedSpellFx
-	int* get_position_ptr; // 0x0A0 (160) - 0x008AE2C0 [shared] func_CombatUnit_GetPositionPtr (returns this-0x8c)
+	GetPtr get_position_ptr; // 0x0A0 (160) - 0x008AE2C0 [shared] func_CombatUnit_GetPositionPtr (returns this-0x8c)
 	int* get_facing; // 0x0A4 (164) - 0x008AE2E0 [shared] func_CombatUnit_GetFacing
 	int* compute_attack_anim_pos; // 0x0A8 (168) - 0x00A6A590 [shared] func_CombatUnit_ComputeAttackAnimPos
 	int* on_siege_anim_hook; // 0x0AC (172) - 0x00A70420 [shared] func_CombatUnit_OnSiegeAnimHook
@@ -171,9 +173,9 @@ struct CombatUnit_vtable {
 	int* get_mana_context; // 0x220 (544) - hero 0x00BC0030 func_CombatHero_GetManaContext; creature 0x00A6BB10 func_CombatCreature_GetManaContext
 	int* on_spell_cast; // 0x224 (548) - hero 0x00BBF610 func_CombatHero_OnSpellCast — thiscall(float, int): pays the cast and sets post-cast ATB (0.5 for mass spells, else skill-mastery based) via +0x18C; creature 0x008A11C0 func_CombatCreature_OnSpellCast — fails if current mana (+0x234) < func_ComputeUnitManaCost, else writes new mana via +0x22C and sets ATB via +0x18C
 	int* add_spell; // 0x228 (552) - hero 0x00BBFE00 FUN_00bbfe00 — thiscall(arg), void: calls IHero vtable +0xE8(arg, 1); creature 0x00A739D0 func_CombatCreature_AddSpell — thiscall(arg), void: appends arg to the 0x14-stride list at [this-0x3C] unless present (likely: add spell)
-	int* set_current_mana; // 0x22C (556) - hero 0x00BBFAC0 func_CombatHero_GetManaStub22C — thiscall(int): writes [this-0x68] (read by +0x234), enqueues unit refresh if changed; creature 0x008AE7E0 (no Ghidra function) — writes [this-0x8C] (read by +0x234)
+	CheckValue set_current_mana; // 0x22C (556) - hero 0x00BBFAC0 func_CombatHero_GetManaStub22C — thiscall(int): writes [this-0x68] (read by +0x234), enqueues unit refresh if changed; creature 0x008AE7E0 (no Ghidra function) — writes [this-0x8C] (read by +0x234)
 	int* get_hero_mana_stub_230; // 0x230 (560) - hero 0x00BBFAE0 FUN_00bbfae0; creature 0x00CE6720 func_CombatCreature_GetManaStub230
-	int* get_current_mana; // 0x234 (564) - hero 0x00BBFB80 func_GetHeroCurrentManaCombat (returns dword [this-0x68]); creature 0x008AE820 (no Ghidra function: returns dword [this-0x8c])
+	GetInt get_current_mana; // 0x234 (564) - hero 0x00BBFB80 func_GetHeroCurrentManaCombat (returns dword [this-0x68]); creature 0x008AE820 (no Ghidra function: returns dword [this-0x8c])
 	GetInt get_mana; // 0x238 (568) - hero 0x00BC0700 func_GetHeroStatMaxMana — IHero::get_max_mana([this-0x2C]) + IHero::get_mana_points(); creature 0x008A2230 func_CombatCreature_GetManaPoints — calls func_GetCreatureManaPoints
 	GetInt get_hero_level; // 0x23C (572) - hero 0x00BBFB90 func_CombatHero_GetLevel; creature 0x008A2280 func_CombatCreature_GetLevel
 	GetCombatSpellpower get_spell_mastery; // 0x240 (576) - 0x00A6A700 [shared] func_CombatUnit_GetSpellMastery
@@ -192,7 +194,7 @@ struct CombatUnit_vtable {
 	int* refresh_artifact_buffs; // 0x274 (628) - 0x00A6DF20 [shared] func_CombatUnit_RefreshArtifactBuffs
 	int* play_melee_attack_anim; // 0x278 (632) - 0x00A70B20 [shared] func_CombatUnit_PlayMeleeAttackAnim
 	int* play_ranged_attack_anim; // 0x27C (636) - 0x00A706E0 [shared] func_CombatUnit_PlayRangedAttackAnim
-	int* play_anim_dispatch; // 0x280 (640) - 0x00A69F20 [shared] func_CombatUnit_PlayAnimDispatch
+	PlayEffectFn play_anim_dispatch; // 0x280 (640) - 0x00A69F20 [shared] func_CombatUnit_PlayAnimDispatch, thiscall(time, SpellVisual, unit to face or null, 0, 1): plays the visual effect on the unit
 	int* play_attack_anim_at; // 0x284 (644) - 0x00A70D90 [shared] func_CombatUnit_PlayAttackAnimAt
 	int* play_positional_anim; // 0x288 (648) - 0x00A69F90 [shared] func_CombatUnit_PlayPositionalAnim
 	CheckValue has_ability; // 0x28C (652) - hero 0x00A332C0 FUN_00a332c0 (xor al,al; ret 4); creature 0x008A34C0 func_CombatCreature_HasAbility
@@ -263,6 +265,11 @@ struct ICombatUnit {
 	int* combat() {
 		return instance->get_combat((int*)this);
 	}
+	// Display name (vtable +0x34), as the combat log shows it: out = an engine wstring {begin, end, capacity end} to
+	// construct, its buffer is the caller's to free.
+	void name_wstring(void* out) {
+		instance->get_name_wstring((int*)this, (int*)out);
+	}
 	// Tile {x, y} of the unit (vtable +0x40); with size n it covers x-n+1..x, y-n+1..y.
 	void position(int* out) {
 		typedef int*(__thiscall* PositionFn)(int*, int*);
@@ -270,6 +277,25 @@ struct ICombatUnit {
 	}
 	int size() {
 		return instance->get_size((int*)this);
+	}
+	// Current number of creatures in the stack (vtable +0x1D8), 1 for heroes
+	int count() {
+		return instance->get_current_count((int*)this);
+	}
+	// Position object the arena screen takes (vtable +0xA0, this-0x8c), for Arena view calls (Combat.h).
+	int* position_ptr() {
+		return instance->get_position_ptr((int*)this);
+	}
+	// Plays a spell visual on the unit (vtable +0x280), time = the combat's clock (ICombatTime, Combat.h).
+	void play_effect(int time, int* visual) {
+		instance->play_anim_dispatch((int*)this, time, visual, nullptr, 0, 1);
+	}
+	// Current mana (vtable +0x234); set_current_mana (+0x22C) writes it on this machine only, without a command.
+	int current_mana() {
+		return instance->get_current_mana((int*)this);
+	}
+	void set_current_mana(int value) {
+		instance->set_current_mana((int*)this, value);
 	}
 	// Maximum mana (vtable +0x238): hero max mana, creature func_GetCreatureManaPoints (0 for non-casters).
 	int max_mana() {
@@ -298,6 +324,15 @@ struct ICombatUnit {
 	// Hero interface (ICombatHeroInterface, Hero.h), nullptr for creatures (vtable +0x74).
 	int* hero_interface() {
 		return instance->get_combat_hero((int*)this);
+	}
+	// War machine object (vtable +0x7C), nullptr unless the unit is a war machine: its slot 0 returns a data object whose
+	// +0x1C is the machine type (1 ballista, 2 catapult, 3 first aid tent).
+	int* war_machine() {
+		return instance->get_war_machine((int*)this);
+	}
+	// Spawned object interface (vtable +0x8C), nullptr unless the unit is a spell spawn (blade barrier...).
+	int* spawn() {
+		return instance->get_spawn((int*)this);
 	}
 	// Dead stack (vtable +0x5C, false for heroes): func_CastSpell and the damage code skip such units.
 	bool is_dead() {

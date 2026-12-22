@@ -192,6 +192,9 @@ struct ICombatStack {
 	ICreature* creature() {
 		return (ICreature*)instance->get_creature((int*)this);
 	}
+	int tier() {
+		return instance->get_tier((int*)this);
+	}
 	int base_count() {
 		return instance->get_base_count((int*)this);
 	}

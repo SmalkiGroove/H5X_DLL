@@ -7,7 +7,7 @@
 
 // DUNGEON ARTIFACT SET (16)
 // 4: hero's effective spellpower is doubled for dark magic spells (applied by ModEffectiveSpellpower.cpp), and the hero
-//    learns the dark spells of tiers 1 to 3 (ArtfsetExpand.cpp)
+//    learns the dark spells of tiers 1 to 3 (ArtfsetExpand.cpp), usable without mastery
 // 4 Dungeon: the hero has the perk SPEC_DARKNESS_AFFINITY (47): Slow and Confusion become SPELL_MASS_SLOW and
 //   SPELL_MASS_FORGETFULNESS in the spellbook. Hook below: the hero's skill mastery reports the perk as learnt.
 // 6: hero's creatures are immune to Curse of the Netherworld (UnholyWordImmunitiesFix.cpp) and get +2 initiative
@@ -45,7 +45,7 @@ static bool is_dungeon_class(IHero* hero) {
 void artfset_dungeon_teach_spells(IHero* hero) {
 	if (dungeon_pieces(hero) < 4) return;
 	for (int spell : dungeon4_spells)
-		hero->learn_spell(spell);
+		hero->learn_spell(spell, true);
 }
 
 bool artfset_dungeon_spellpower_doubled(IHero* hero, int* spell) {

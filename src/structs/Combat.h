@@ -11,6 +11,9 @@ typedef int(__thiscall* RandomRange)(int*, int, int);
 typedef void(__thiscall* GetGridSize)(int*, int*, int*);
 typedef int*(__thiscall* GetArmy)(int*, int);
 typedef int*(__thiscall* FindUnit)(int*, const char**);
+typedef char(__thiscall* CanMoveFn)(int*, int*);
+typedef char(__thiscall* CanReachFn)(int*, int*, int*, int);
+typedef char(__thiscall* MoveAttackFn)(int*, int*, int*, int*, int);
 typedef char**(__thiscall* GetUnitName)(int*, int*);
 
 // NWorld::IRandomGenerator (NWorld::CRandomGenerator subobject +0x1C, vtable 0x00E51284). LCG (0x343FD, 0x269EC3)
@@ -140,8 +143,42 @@ struct Combat_vtable {
 	GetPtr get_unit_names; // 0x120 (288) - 0x00AF8160, returns [this+0x140]: ICombatUnitNames
 };
 
+// Virtual base of CCombat (vbtable entry +0x08) with the combat's clock, as CPlayAnimation reads it (0x004E0890).
+struct CombatTime_vtable {
+	int* call_0;
+	int* call_4;
+	int* call_8;
+	int* call_12;
+	int* call_16;
+	int* call_20;
+	int* call_24;
+	int* call_28;
+	int* call_32;
+	int* call_36;
+	int* call_40;
+	int* call_44;
+	int* call_48;
+	int* call_52;
+	int* call_56;
+	int* call_60;
+	GetInt get_time; // 0x40 (64) - time new animations and effects are scheduled at
+};
+
+struct ICombatTime {
+	CombatTime_vtable* instance;
+
+	int now() {
+		return instance->get_time((int*)this);
+	}
+};
+
 struct ICombat {
 	Combat_vtable* instance;
+
+	ICombatTime* clock() {
+		int* vbtable = *(int**)((char*)this + 4);
+		return (ICombatTime*)((char*)this + 4 + vbtable[2]);
+	}
 
 	IRandomGenerator* random_generator() {
 		return (IRandomGenerator*)instance->get_random((int*)this);
@@ -175,6 +212,16 @@ struct Arena_vtable {
 	PostCommand post_command; // 0x04 (4) - 0x005528F0 -> 0x0053E110, thiscall(command): forwards to [this+0xC] vtable +0x00
 	GetPtr get_combat; // 0x08 (8) - 0x00552900 -> 0x0053E140: ICombat
 	FindUnit get_unit_by_name; // 0x0C (12) - 0x005527A0 -> 0x00565CA0: get_combat, get_unit_names, find_unit
+	int* call_16;
+	int* call_20;
+	int* call_24;
+	CanMoveFn can_move; // 0x1C (28) - 0x005527E0 -> 0x00565CD0, (unit): the unit is a creature (unit kind 1)
+	int* call_32;
+	CanReachFn can_reach_attack; // 0x24 (36) - 0x00552800 -> 0x00565F50, (attacker, target, flag): a path to the attack exists
+	int* call_40;
+	int* call_44;
+	int* call_48;
+	MoveAttackFn post_move_attack; // 0x34 (52) - 0x00552840 -> 0x00566300, (attacker, target, int cell[2], flag), as lua_commandMoveAttack: cell {-1,-1} = any; flag 0: posts the attacker ATB 1.0, then the move-and-attack command; false = no command built
 };
 
 struct IArena {
@@ -186,6 +233,43 @@ struct IArena {
 	ICombat* combat() {
 		return (ICombat*)instance->get_combat((int*)this);
 	}
+	// name: engine string {begin, end, capacity end}. nullptr when no unit has this script name.
+	int* find_unit(const char** name) {
+		return instance->get_unit_by_name((int*)this, name);
+	}
+	bool can_move(int* unit) {
+		return instance->can_move((int*)this, unit) != 0;
+	}
+	bool can_reach_attack(int* attacker, int* target) {
+		return instance->can_reach_attack((int*)this, attacker, target, 0) != 0;
+	}
+	bool post_move_attack(int* attacker, int* target) {
+		int cell[2] = { -1, -1 };
+		return instance->post_move_attack((int*)this, attacker, target, cell, 0) != 0;
+	}
 };
 
 #endif
+
+// NCombatArenaScript::ICombatArena, another virtual base of the arena screen (NUI::CCombatArenaScreen), reached from
+// ICombatArenaCommon (IArena) with a dynamic cast. The screen of this machine only: nothing here is a command.
+typedef void(__thiscall* ShowFlyingSignFn)(int*, int*, int*, double, double);
+
+struct ArenaView_vtable {
+	int* call_0;
+	int* call_4;
+	int* call_8;
+	int* call_12;
+	int* call_16;
+	// 0x14 (20) - as lua_ShowFlyingSign (0x0056EBE0): thiscall(wstring {begin, end, cap}*, unit position object
+	// (CombatUnit +0xA0), delay in seconds, duration in seconds): floating text over the unit
+	ShowFlyingSignFn show_flying_sign;
+};
+
+struct IArenaView {
+	ArenaView_vtable* instance;
+
+	void show_flying_sign(int* text, int* position, double delay, double duration) {
+		instance->show_flying_sign((int*)this, text, position, delay, duration);
+	}
+};

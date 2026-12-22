@@ -138,6 +138,9 @@ void init_patches(pugi::xml_document& doc) {
     PhoenixFeatherCape_init(doc);          // OK
 	StartingRage_init(doc);                // OK
     StartingEffects_init(doc);             // OK
+    CombatCommands_init(doc);            // OK
+    AbilityRoutines_init(doc);             // OK
+    ArtifactRoutines_init(doc);
 	StaffOfTheSaint_init(doc);             // OK
 	BarbarianCape_init(doc);               // OK
     RangersArmor_init(doc);                // OK

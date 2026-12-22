@@ -66,7 +66,7 @@ struct Hero_vtable {
 	int* call_220;
 	int* call_224;
 	int* call_228;
-	int* learn_spell; // 0xE8 (232) - 0x00B54720, thiscall(spell ID, flag), returns bool (al): func_HeroLearnSpell(CHero = this - 0x1C, spell, no source, flag), the permanent learn path (Mage Guild)
+	int* learn_spell; // 0xE8 (232) - 0x00B54720, thiscall(spell ID, flag), returns bool (al, newly learned): func_HeroLearnSpell(CHero = this - 0x1C, spell, no source, flag), the permanent learn path (Mage Guild); flag != 0 also lists the spell in [this+0x2F4], shown in the spellbook without the school mastery (the check is slot 0x158), as for perk spells
 	int* add_sourced_spell; // 0xEC (236) - 0x00B54740, thiscall(spell ID, source perk): func_HeroLearnSpell(CHero, spell, perk, 0) (mass / empowered versions granted by a perk)
 	int* call_240;
 	int* call_244;
@@ -263,10 +263,11 @@ struct IHero {
 	int skill_mastery(int skill) {
 		return instance->get_skill_mastery((int*)this, skill);
 	}
-	// Learns a spell permanently, like the Mage Guild (no effect if the hero already knows it or can't learn its type).
-	bool learn_spell(int spell) {
+	// Learns a spell permanently, like the Mage Guild (no effect if the hero can't learn its type); returns whether it is new.
+	// any_mastery: the spell stays in the spellbook without the school mastery it needs, also if it was already known.
+	bool learn_spell(int spell, bool any_mastery = false) {
 		typedef char(__thiscall* LearnSpellFn)(int*, int, int);
-		return ((LearnSpellFn)instance->learn_spell)((int*)this, spell, 0) != 0;
+		return ((LearnSpellFn)instance->learn_spell)((int*)this, spell, any_mastery) != 0;
 	}
 	int level() {
 		return instance->get_level((int*)this);
