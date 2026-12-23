@@ -46,6 +46,10 @@ static const ReleaseRequestFn release_request = (ReleaseRequestFn)0x0041A3C0;
 typedef char(__fastcall* FreeCellFn)(int* out, ICombat* combat, int x, int y, int creature);
 static const FreeCellFn find_free_cell = (FreeCellFn)0x00B3FB50;
 
+// The stance of a creature (flag +0xCD of the complete object, with its effects): returns the time it ends at
+typedef int(__thiscall* DefendStanceFn)(char* creature, int time);
+static const DefendStanceFn defend_stance = (DefendStanceFn)0x008A65E0;
+
 // --- shots and hits, as the Elven Volley (0x00BC0CB0) ---
 
 struct UnitList { ICombatUnit** begin; ICombatUnit** end; ICombatUnit** capacity; };
@@ -54,8 +58,9 @@ typedef int(__fastcall* AttackTargetFn)(int time, UnitList* attackers, int* targ
 	int y);
 static const AttackTargetFn attack_target = (AttackTargetFn)0x00A68740;
 
-// thiscall-like: ecx = ability, edx = unit; returns the time it ends at
-typedef int(__fastcall* UseAbilityFn)(int spell, int* unit, int, int* cell, int time, int* context,
+// A special (MAGIC_SCHOOL_SPECIAL) ability, as the script command does: ecx = ability, edx = unit, the target unit of an
+// aimed one and its cell (the unit's own otherwise); returns the time it ends at
+typedef int(__fastcall* UseAbilityFn)(int spell, int* unit, int* target, int* cell, int time, int* context,
 	SpellRequest* result);
 static const UseAbilityFn use_ability_func = (UseAbilityFn)0x00984A00;
 
@@ -84,6 +89,12 @@ typedef ICombatUnit*(__thiscall* CurrentUnitFn)(int*, int);
 
 static int summon_count;   // for the script names of add_stack_at_side
 
+int actions_out_of_turn = 0;
+struct OutOfTurn {
+	OutOfTurn() { actions_out_of_turn++; }
+	~OutOfTurn() { actions_out_of_turn--; }
+};
+
 int Battle::start() const {
 	int animation = combat->animation_end();
 	return animation > time ? animation : time;
@@ -97,10 +108,16 @@ static void ends_at(Battle& battle, int time) {
 	if (time > battle.time) battle.time = time;
 }
 
-// check_cell: the cell the game validates (no_cell for a spell on a unit or a mass spell); cell: the cell of the cast
+// The damage of a spell or an ability is only queued: applied here, as the script cast does (0x004E0EBA)
+static void apply_damages(Battle& battle) {
+	ends_at(battle, battle.combat->damage_receiver()->flush());
+}
+
+// check_cell: the cell the game validates (no_cell for a spell on a unit or a mass spell, nullptr = no validation);
+// cell: the cell of the cast
 static bool cast(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target, const int* check_cell, int* cell) {
 	SpellRequest request = { nullptr, spell, nullptr, nullptr, nullptr };
-	if (!can_cast(0, &request, (int*)caster, (int*)target, 0, check_cell, no_cell, 0, 0)) {
+	if (check_cell && !can_cast(0, &request, (int*)caster, (int*)target, 0, check_cell, no_cell, 0, 0)) {
 		release_request(&request);
 		return false;
 	}
@@ -109,6 +126,7 @@ static bool cast(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* ta
 	release_request(&request);
 	ends_at(battle, cast_spell(&context, battle.start(), 0, 0, 0));
 	spell_context_dtor(&context);
+	apply_damages(battle);
 	return true;
 }
 
@@ -121,6 +139,11 @@ bool cast_free(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* targ
 bool cast_free_at(Battle& battle, ICombatUnit* caster, int spell, int x, int y) {
 	int cell[4] = { x, y };
 	return cast(battle, caster, spell, nullptr, cell, cell);
+}
+
+void cast_free_over(Battle& battle, ICombatUnit* caster, int spell, int x, int y) {
+	int cell[4] = { x, y };
+	cast(battle, caster, spell, nullptr, nullptr, cell);
 }
 
 bool nearest_free_cell(ICombat* combat, int& x, int& y) {
@@ -152,6 +175,7 @@ ICombatCommand* plan_charge(Battle& battle, ICombatUnit* unit, ICombatUnit* targ
 void run_walk(Battle& battle, ICombatUnit* unit, ICombatCommand* walk) {
 	float atb = unit->atb();
 	unit->set_atb(atb_full);
+	OutOfTurn out_of_turn;
 	walk->execute();
 	walk->destroy();
 	unit->set_atb(atb);
@@ -163,6 +187,7 @@ static void attack(Battle& battle, ICombatUnit* attacker, ICombatUnit* target, b
 	UnitList attackers = { list, list + 1, list + 1 };
 	int cell[4] = { 0 };
 	target->position(cell);
+	OutOfTurn out_of_turn;
 	ends_at(battle, attack_target(battle.start(), &attackers, (int*)target, 0, ranged, 0, cell[0], cell[1]));
 }
 
@@ -174,14 +199,28 @@ void strike(Battle& battle, ICombatUnit* attacker, ICombatUnit* target) {
 	attack(battle, attacker, target, false);
 }
 
-void use_ability(Battle& battle, ICombatUnit* unit, int spell) {
+void use_ability(Battle& battle, ICombatUnit* unit, int spell, ICombatUnit* target) {
 	int cell[4] = { 0 };
-	unit->position(cell);
+	(target ? target : unit)->position(cell);
 	float atb = unit->atb();
 	SpellRequest result = { nullptr, 0, nullptr, nullptr, nullptr };
-	ends_at(battle, use_ability_func(spell, (int*)unit, 0, cell, battle.start(), nullptr, &result));
+	OutOfTurn out_of_turn;
+	ends_at(battle, use_ability_func(spell, (int*)unit, (int*)target, cell, battle.start(), nullptr, &result));
 	release_request(&result);
+	apply_damages(battle);
 	unit->set_atb(atb);
+}
+
+void take_defend_stance(Battle& battle, ICombatUnit* unit) {
+	char* complete = (char*)combat_stack_of(unit) - CombatStack_subobject_offset;
+	ends_at(battle, defend_stance(complete, battle.start()));
+}
+
+// From a full ATB, as the script command does (CSetATBValue then CDefendCreatureCmd)
+void order_defend(Battle& battle, ICombatUnit* unit) {
+	unit->set_atb(atb_full);
+	unit->defend_order(battle.start());
+	ends_at(battle, battle.combat->animation_end());
 }
 
 ICombatUnit* add_stack(Battle& battle, ICombatArmy* army, int type, int count, int x, int y, const std::string& name,
@@ -231,8 +270,16 @@ void remove_unit(ICombatUnit* unit) {
 	command->destroy();
 }
 
+ICombatStack* combat_stack_of(ICombatUnit* unit) {
+	return (ICombatStack*)unit->combat_stack();
+}
+
 static ICreature* creature_of(ICombatUnit* unit) {
-	return ((ICombatStack*)unit->combat_stack())->creature();
+	return combat_stack_of(unit)->creature();
+}
+
+int creature_town(ICombatUnit* unit) {
+	return get_creature_town((int*)creature_of(unit));
 }
 
 ICombatUnit* upgrade_for_combat(Battle& battle, ICombatArmy* army, ICombatUnit* unit, int type, const std::string& name) {
@@ -342,6 +389,11 @@ std::vector<ICombatUnit*> creature_stacks(ICombatArmy* army, int family) {
 bool is_haven(IHero* hero) {
 	int hero_class = hero->hero_class();
 	return hero_class == HERO_CLASS_HAVEN_MIGHT || hero_class == HERO_CLASS_HAVEN_MAGIC;
+}
+
+bool is_fortress(IHero* hero) {
+	int hero_class = hero->hero_class();
+	return hero_class == HERO_CLASS_FORTRESS_MIGHT || hero_class == HERO_CLASS_FORTRESS_MAGIC;
 }
 
 bool hero_side(ICombat* combat, int side, HeroSide& own) {

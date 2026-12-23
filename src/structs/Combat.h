@@ -73,7 +73,7 @@ struct Combat_vtable {
 	int* call_8;
 	GetPtr get_random; // 0x0C (12) - 0x00AF80F0, returns [this+0xD4]: IRandomGenerator of the battle (luck, morale, abilities)
 	int* call_16;
-	int* call_20;
+	GetPtr get_damage_receiver; // 0x14 (20) - 0x00AF8110, returns [this+0xDC]: IDamageReceiver
 	int* call_24;
 	int* call_28;
 	int* call_32;
@@ -172,6 +172,21 @@ struct ICombatTime {
 	}
 };
 
+// NWorld::CDeferredDamageReceiver (vtable 0x00E5361C): the damage of spells and abilities waits here
+struct DamageReceiver_vtable {
+	int* queue; // 0x00 (0) - 0x008D7E70, from func_ApplySpellDamage 0x004E6B60
+	int* queue_other; // 0x04 (4) - 0x008D7EC0
+	GetInt flush; // 0x08 (8) - 0x008D7F40, applies the queued damage, returns the time they end at (0 = none)
+};
+
+struct IDamageReceiver {
+	DamageReceiver_vtable* instance;
+
+	int flush() {
+		return instance->flush((int*)this);
+	}
+};
+
 struct ICombat {
 	Combat_vtable* instance;
 
@@ -195,6 +210,9 @@ struct ICombat {
 	}
 	int animation_end() {
 		return instance->get_animation_end((int*)this);
+	}
+	IDamageReceiver* damage_receiver() {
+		return (IDamageReceiver*)instance->get_damage_receiver((int*)this);
 	}
 	bool finish_checks() {
 		return instance->get_finish_checks((int*)this);

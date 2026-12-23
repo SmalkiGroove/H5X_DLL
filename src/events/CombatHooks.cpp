@@ -15,8 +15,10 @@
 // - Turn start: the same function picks the unit that gets control (FUN_00AF26F0).
 // - Death: the death method every unit kind shares (0x00A6FA50) only records the unit.
 // - Dive: where the Battle Dive ability (executor 0x00984A00) decides between waiting in the air and landing at once.
+// - Wait: where a creature takes the Wait order (+0x210, only remembered, for turn_was_wait).
 // One more hook serves an action (stands_in_for): where the end of combat writes a side back to its army (ICombatArmy
 // +0x54, 0x004DC920), each army stack is matched to the unit that holds it, and the survivors are that unit's.
+// Another one for all of them: the creature good morale roll (+0x1CC) fails during an action run out of turn.
 
 void CombatStartFork();
 void BetweenActionsFork();
@@ -24,6 +26,8 @@ void NextUnitFork();
 void UnitDeathFork();
 void DiveTakeOffFork();
 void ArmyStackUnitFork();
+void CreatureWaitFork();
+void GoodMoraleRollFork();
 
 int CombatStart_fork = 0x00AF5A2B;       // lea ecx,[esi+8] / mov byte [esi+0D8h],1 (esi = CCombat, ebp = time)
 int CombatStart_return = 0x00AF5A35;
@@ -38,6 +42,10 @@ int DiveTakeOff_stay = 0x0098552D;       // the diver stays in the air
 int DiveTakeOff_land = 0x009854C9;       // the diver lands now
 int ArmyStackUnit_fork = 0x004DC9FD;     // call FUN_004D96A0: the unit of an army stack, as the army is written back
 int ArmyStackUnit_func = 0x004D96A0;     // thiscall(ICreature*), ret 4
+int CreatureWait_fork = 0x008A1990;      // push ebx / mov ebx,[esp+8] / push ebp: the Wait order of a creature
+int CreatureWait_return = 0x008A1996;
+int GoodMoraleRoll_fork = 0x00A6BA00;    // sub esp,8 / push esi / mov esi,ecx: the good morale roll of a creature
+int GoodMoraleRoll_return = 0x00A6BA06;
 
 void CombatHooks_init(pugi::xml_document& doc) {
 	assembly_patches.push_back({ PATCH_HOOK, CombatStart_fork, 10, CombatStartFork, 0, 0, 0 });
@@ -46,6 +54,8 @@ void CombatHooks_init(pugi::xml_document& doc) {
 	assembly_patches.push_back({ PATCH_HOOK, UnitDeath_fork, 6, UnitDeathFork, 0, 0, 0 });
 	assembly_patches.push_back({ PATCH_HOOK, DiveTakeOff_fork, 8, DiveTakeOffFork, 0, 0, 0 });
 	assembly_patches.push_back({ PATCH_CALL, ArmyStackUnit_fork, 5, ArmyStackUnitFork, 0, 0, 0 });
+	assembly_patches.push_back({ PATCH_HOOK, CreatureWait_fork, 6, CreatureWaitFork, 0, 0, 0 });
+	assembly_patches.push_back({ PATCH_HOOK, GoodMoraleRoll_fork, 6, GoodMoraleRollFork, 0, 0, 0 });
 }
 
 typedef ICombatUnit*(__thiscall* CurrentUnitFn)(ICombat*, int);
@@ -61,10 +71,12 @@ struct Death {
 	ICombatUnit* unit;
 };
 static std::vector<Death> deaths;                    // of the action being played
+static char* waiting = nullptr;                      // complete object of the creature that took the Wait order
 
 static int __stdcall combat_start(ICombat* combat, int time) {
 	running = combat;
 	turn_handled = nullptr;
+	waiting = nullptr;
 	deaths.clear();
 	for (int side = 0; side < 2; side++) {
 		std::map<std::string, int>& army = combat_starting_army(side);
@@ -95,6 +107,7 @@ static int __stdcall between_actions(ICombat* combat, int time) {
 	}
 	events::fire_between_actions(battle);
 	if (spent) events::fire_turn_end(battle, spent);
+	waiting = nullptr;
 	return battle.time;
 }
 
@@ -128,6 +141,15 @@ static int __stdcall dive_take_off(ICombatUnit* diver) {
 	return events::fire_dive(battle, diver);
 }
 
+// `creature` = the this of the Wait method, complete object + 0x148
+static void __fastcall creature_waits(char* creature) {
+	waiting = creature - CombatCreature_subobject_offset;
+}
+
+bool turn_was_wait(ICombatUnit* unit) {
+	return waiting && (char*)combat_stack_of(unit) - CombatStack_subobject_offset == waiting;
+}
+
 // army stack -> the creature of the unit that stands in for it
 static PerCombat<std::map<ICreature*, ICreature*>> stand_ins;
 
@@ -155,6 +177,37 @@ __declspec(naked) void ArmyStackUnitFork() {
 		mov [esp + 8], eax
 		pop ecx
 		jmp [ArmyStackUnit_func]
+	}
+}
+
+// ecx = the rolling creature; al = the roll succeeds
+__declspec(naked) void GoodMoraleRollFork() {
+	__asm
+	{
+		cmp dword ptr [actions_out_of_turn], 0
+		je ROLL_GOOD_MORALE
+		xor al, al
+		ret
+
+	ROLL_GOOD_MORALE:
+		sub esp, 8
+		push esi
+		mov esi, ecx
+		jmp [GoodMoraleRoll_return]
+	}
+}
+
+// ecx = the waiting creature
+__declspec(naked) void CreatureWaitFork() {
+	__asm
+	{
+		pushad
+		call creature_waits
+		popad
+		push ebx
+		mov ebx, [esp + 8]
+		push ebp
+		jmp [CreatureWait_return]
 	}
 }
 

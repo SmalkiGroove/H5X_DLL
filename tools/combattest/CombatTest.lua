@@ -15,12 +15,12 @@
 --   levels        number of level ups (optional)
 --   stats         { {STAT_*, amount}, ... }    stat changes (optional)
 
-TEST_SCENARIO = "preserve"
+TEST_SCENARIO = "fortress"
 -- A hero brought next to the first one and used instead, "" = the player's own hero. build_map.py puts it in the reserve
 -- of player 1: rebuild the map after changing it, and play player 1. (Script names: Christian, Maeve,
 -- Orrin (Dougal), Laszlo, Sarge (Klaus), Axel (Freyda), GodricMP, RedHeavenHero06 (Gabrielle), Sovereign, Eruina,
--- Nadaur, Jenova, Heam, Linaas, Diraya, Vinrael, Vaniel, Arniel)
-TEST_HERO = "Vinrael"
+-- Nadaur, Jenova, Heam, Linaas, Diraya, Vinrael, Vaniel, Arniel, Wulfstan, Hangvul2, Brand, Egil, Skeggy, Vilma, Una)
+TEST_HERO = "Una"
 TEST_RESTART = not nil        -- start the scenario again after each battle
 TEST_RESTART_DELAY = 25       -- adventure map steps (about 0.2 s each)
 
@@ -204,6 +204,18 @@ function TestScenarios()
 		levels = 4,
 		stats = { {STAT_KNOWLEDGE, 10} },
 		enemy = { {CREATURE_SKELETON, 5}, {CREATURE_SKELETON_ARCHER, 60}, {CREATURE_SKELETON, 100} },
+	},
+	-- Fortress hero specializations (pick Fortress for player 1): set TEST_HERO. Wulfstan: the Ballista acts first;
+	-- Hangvul2: Flame Lords and Thunder Thanes strike at the start; Brand: a line of Fire Wall; Egil: Rune Priests act
+	-- first; Skeggy: Coordination on the large Axe Fighters stack only (more than 26 + hero level); Vilma: dwarves
+	-- defend after each action, even after a Wait; Una: Earth Shatter at each hero turn (2 areas from level 10).
+	fortress = {
+		army = { {CREATURE_AXE_FIGHTER, 80}, {CREATURE_AXE_THROWER, 10}, {CREATURE_WARLORD, 3},
+			{CREATURE_THUNDER_THANE, 3}, {CREATURE_RUNE_MAGE, 6} },
+		war_machines = { WAR_MACHINE_BALLISTA },
+		levels = 9,
+		stats = { {STAT_KNOWLEDGE, 10} },
+		enemy = { {CREATURE_SKELETON, 150}, {CREATURE_SKELETON_ARCHER, 60}, {CREATURE_WALKING_DEAD, 80} },
 	},
 	-- Haven hero specializations, H5.log lines start with the hero ("Vittorio: ..."): set TEST_HERO, the army has a stack for each of them
 	haven = {

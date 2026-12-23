@@ -185,7 +185,7 @@ Tables list the impl reached after the thunk with its Ghidra name (`FUN_*` = unn
 | `0x1F8` | **stub_noop_f8** | hero 0x00CC2180 func_CombatHero_Noop; creature 0x008A7780 func_CombatCreature_NoopF8 |
 | `0x1FC` | **get_hero_stat_stub_fc** | hero 0x00BBF600 func_CombatHero_GetStatStubFC (xor al,al; ret 4); creature 0x008A40C0 func_CombatCreature_GetStatStubFC |
 | `0x200` | **get_hero_siege_hook_200** | hero 0x008B1D90 func_CombatHero_OnSiegeHook200; creature 0x008AA960 func_CombatCreature_OnSiegeHook200 |
-| `0x204` | **on_timeline_notify_204** | hero 0x00A6B420 func_CombatHero_OnTimelineNotify204; creature 0x008A6BE0 func_CombatCreature_OnTimelineNotify204 |
+| `0x204` | **defend_order** | thiscall(time), the Defend order (CDefendCreatureCmd): the creature takes the defend stance, then spends the turn (ATB, combat log line). hero 0x00A6B420; creature 0x008A6BE0 (stance: 0x008A65E0) |
 | `0x208` | **ret_void_noop_208** | hero 0x00782CF0 func_CombatHero_RetVoid (ret); creature 0x008AE750 (no Ghidra function) |
 | `0x20C` | **stub_return_false_20c** | hero 0x00412B40 func_ReturnFalse (xor al,al; ret); creature 0x008AE770 (no Ghidra function: returns byte [this-0x7b]) |
 | `0x210` | **on_wait_atb** | hero 0x00A6B570 func_CombatWaitATB; creature 0x008A1990 func_CombatCreature_OnWaitATB |
@@ -342,7 +342,7 @@ Tables list the impl reached after the thunk with its Ghidra name (`FUN_*` = unn
 | `0x1F8` | **stub_noop_f8** | hero 0x00CC2180 func_CombatHero_Noop; creature 0x008A7780 func_CombatCreature_NoopF8 |
 | `0x1FC` | **get_hero_stat_stub_fc** | hero 0x00BBF600 func_CombatHero_GetStatStubFC (xor al,al; ret 4); creature 0x008A40C0 func_CombatCreature_GetStatStubFC |
 | `0x200` | **get_hero_siege_hook_200** | hero 0x008B1D90 func_CombatHero_OnSiegeHook200; creature 0x008AA960 func_CombatCreature_OnSiegeHook200 |
-| `0x204` | **on_timeline_notify_204** | hero 0x00A6B420 func_CombatHero_OnTimelineNotify204; creature 0x008A6BE0 func_CombatCreature_OnTimelineNotify204 |
+| `0x204` | **defend_order** | thiscall(time), the Defend order (CDefendCreatureCmd): the creature takes the defend stance, then spends the turn (ATB, combat log line). hero 0x00A6B420; creature 0x008A6BE0 (stance: 0x008A65E0) |
 | `0x208` | **ret_void_noop_208** | hero 0x00782CF0 func_CombatHero_RetVoid (ret); creature 0x008AE750 (no Ghidra function) |
 | `0x20C` | **stub_return_false_20c** | hero 0x00412B40 func_ReturnFalse (xor al,al; ret); creature 0x008AE770 (no Ghidra function: returns byte [this-0x7b]) |
 | `0x210` | **on_wait_atb** | hero 0x00A6B570 func_CombatWaitATB; creature 0x008A1990 func_CombatCreature_OnWaitATB |
@@ -402,6 +402,7 @@ Tables list the impl reached after the thunk with its Ghidra name (`FUN_*` = unn
 - `enemy_side()`
 - `combat()`
 - `name_wstring()`
+- `defend_order()`
 - `position()`
 - `size()`
 - `count()`

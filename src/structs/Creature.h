@@ -126,6 +126,10 @@ struct ICreature {
 		int base = get_creature_data(type_id)[0x100 / 4];
 		return base ? base : type_id;
 	}
+	// Creatures a dwelling gets each week (creature data +0xA8).
+	int weekly_growth() {
+		return get_creature_data(type_id)[0xA8 / 4];
+	}
 };
 
 // Combat stack interface (RTTI NWorld::ICombatCreature, vtable 0x00E4FE9C, 35 slots), subobject at +0xA0 of the
@@ -200,6 +204,10 @@ struct ICombatStack {
 	}
 	int creature_health() {
 		return instance->get_creature_health((int*)this);
+	}
+	// In the defend stance, until its next turn (+0x2D, read by func_GetUnitDefense).
+	bool defending() {
+		return ((char*)this)[0x2D] != 0;
 	}
 	int current_power() {
 		return instance->get_current_power((int*)this);

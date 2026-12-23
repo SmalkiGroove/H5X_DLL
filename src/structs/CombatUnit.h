@@ -163,7 +163,7 @@ struct CombatUnit_vtable {
 	int* stub_noop_f8; // 0x1F8 (504) - hero 0x00CC2180 func_CombatHero_Noop; creature 0x008A7780 func_CombatCreature_NoopF8
 	int* get_hero_stat_stub_fc; // 0x1FC (508) - hero 0x00BBF600 func_CombatHero_GetStatStubFC (xor al,al; ret 4); creature 0x008A40C0 func_CombatCreature_GetStatStubFC
 	int* get_hero_siege_hook_200; // 0x200 (512) - hero 0x008B1D90 func_CombatHero_OnSiegeHook200; creature 0x008AA960 func_CombatCreature_OnSiegeHook200
-	int* on_timeline_notify_204; // 0x204 (516) - hero 0x00A6B420 func_CombatHero_OnTimelineNotify204; creature 0x008A6BE0 func_CombatCreature_OnTimelineNotify204
+	CheckValue defend_order; // 0x204 (516) - thiscall(time), the Defend order (CDefendCreatureCmd): the creature takes the defend stance, then spends the turn (ATB, combat log line). hero 0x00A6B420; creature 0x008A6BE0 (stance: 0x008A65E0)
 	int* ret_void_noop_208; // 0x208 (520) - hero 0x00782CF0 func_CombatHero_RetVoid (ret); creature 0x008AE750 (no Ghidra function)
 	int* stub_return_false_20c; // 0x20C (524) - hero 0x00412B40 func_ReturnFalse (xor al,al; ret); creature 0x008AE770 (no Ghidra function: returns byte [this-0x7b])
 	int* on_wait_atb; // 0x210 (528) - hero 0x00A6B570 func_CombatWaitATB; creature 0x008A1990 func_CombatCreature_OnWaitATB
@@ -334,6 +334,10 @@ struct ICombatUnit {
 	// construct, its buffer is the caller's to free.
 	void name_wstring(void* out) {
 		instance->get_name_wstring((int*)this, (int*)out);
+	}
+	// The Defend order of the unit (vtable +0x204), at this time of the combat timeline.
+	void defend_order(int time) {
+		instance->defend_order((int*)this, time);
 	}
 	// Tile {x, y} of the unit (vtable +0x40); with size n it covers x-n+1..x, y-n+1..y.
 	void position(int* out) {

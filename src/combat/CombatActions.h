@@ -38,6 +38,9 @@ const float atb_full = 1.0f;
 bool cast_free(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target);
 // The same for a spell cast on a cell of the battlefield (Summon Hive).
 bool cast_free_at(Battle& battle, ICombatUnit* caster, int spell, int x, int y);
+// The same without asking the game whether the cell takes the spell: a Fire Wall over obstacles (the game refuses the
+// whole wall when one of its tiles is blocked). The caller keeps the cell inside the battlefield.
+void cast_free_over(Battle& battle, ICombatUnit* caster, int spell, int x, int y);
 // Moves {x, y} to the nearest cell where something of one tile fits, unchanged when it is free: the search the game
 // places an added stack with. false when the battlefield is full.
 bool nearest_free_cell(ICombat* combat, int& x, int& y);
@@ -45,6 +48,9 @@ bool nearest_free_cell(ICombat* combat, int& x, int& y);
 // The walk of the stack to the cell, starting at `time` (stacks given the same one move together): nullptr when it
 // cannot get there.
 ICombatCommand* plan_walk(Battle& battle, ICombatUnit* unit, int x, int y, int time);
+// Above 0 while an action below that keeps the ATB runs (walk, shot, hit, special ability): no good morale roll succeeds
+// then, as its bonus would be lost and only its effect would play (events/CombatHooks.cpp).
+extern int actions_out_of_turn;
 // The walk of the stack up to the target, which it then hits: nullptr when it cannot reach it.
 ICombatCommand* plan_charge(Battle& battle, ICombatUnit* unit, ICombatUnit* target);
 // Runs the planned walk of the stack, its ATB unchanged.
@@ -53,8 +59,16 @@ void run_walk(Battle& battle, ICombatUnit* unit, ICombatCommand* walk);
 void shoot(Battle& battle, ICombatUnit* shooter, ICombatUnit* target);
 // The same without shooting: the attacker hits the target it stands next to.
 void strike(Battle& battle, ICombatUnit* attacker, ICombatUnit* target);
-// The unit uses a special ability on itself (Warm-Up), its ATB unchanged.
-void use_ability(Battle& battle, ICombatUnit* unit, int spell);
+// The unit uses a special ability, its ATB unchanged: on itself (Warm-Up), or aimed at a target (Stormbolt; the game
+// drops an aimed ability without one).
+void use_ability(Battle& battle, ICombatUnit* unit, int spell, ICombatUnit* target = nullptr);
+// The creature takes the defend stance, until its next turn, its ATB unchanged and without a line in the combat log.
+void take_defend_stance(Battle& battle, ICombatUnit* unit);
+// The whole Defend order, out of turn: the stance, and the creature spends the turn it was waiting with (the game's log
+// line, and its good morale roll).
+void order_defend(Battle& battle, ICombatUnit* unit);
+// The turn the unit has just spent was a Wait (in on_turn_end, events/CombatHooks.cpp).
+bool turn_was_wait(ICombatUnit* unit);
 // A new stack of the army, returned at once (nullptr when the field has no room). x, y = -1: any free cell of the column
 // or row. summoned = gone after the combat.
 ICombatUnit* add_stack(Battle& battle, ICombatArmy* army, int type, int count, int x, int y, const std::string& name,
@@ -89,8 +103,15 @@ int creature_family(ICombatUnit* unit);
 // The living creature stacks of the side, all of them or those of a base creature.
 std::vector<ICombatUnit*> creature_stacks(ICombatArmy* army);
 std::vector<ICombatUnit*> creature_stacks(ICombatArmy* army, int family);
-// The hero is a Knight or a Saint: tells apart the specializations that other factions share.
+// The hero is a Knight or a Saint (Haven), a Mountain Lord or a Runemage (Fortress): tells apart the specializations
+// that other factions share.
 bool is_haven(IHero* hero);
+bool is_fortress(IHero* hero);
+// Faction of the creature of the stack, as the game numbers the towns (TOWN_FORTRESS).
+int creature_town(ICombatUnit* unit);
+const int TOWN_FORTRESS = 9;
+// The ICombatStack of a creature stack: its army stack, whether it defends...
+ICombatStack* combat_stack_of(ICombatUnit* unit);
 // The ballista of the side, nullptr without one.
 ICombatUnit* side_ballista(ICombatArmy* army);
 // 0 attacker, 1 defender
