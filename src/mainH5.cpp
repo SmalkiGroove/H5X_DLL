@@ -69,6 +69,7 @@ void init_patches(pugi::xml_document& doc) {
     InfantryCommanderTweak_init(doc);      // OK
     Enlightened_init(doc);                 // OK
     LoneHunterTweak_init(doc);             // OK
+    JenovaStartAtb_init(doc);
     ExhausterTweak_init(doc);              // OK
 	SpecBlackKnights_init(doc);            // OK
 

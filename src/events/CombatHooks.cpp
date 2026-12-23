@@ -1,6 +1,8 @@
 #include "pch.h"
 #include "events/Dispatch.h"
+#include "combat/CombatActions.h"
 #include "patches/LuaScript.h"
+#include <map>
 #include <vector>
 
 // The moments of a combat the events of Events.h come from. All are inside the engine's combat simulation
@@ -13,12 +15,15 @@
 // - Turn start: the same function picks the unit that gets control (FUN_00AF26F0).
 // - Death: the death method every unit kind shares (0x00A6FA50) only records the unit.
 // - Dive: where the Battle Dive ability (executor 0x00984A00) decides between waiting in the air and landing at once.
+// One more hook serves an action (stands_in_for): where the end of combat writes a side back to its army (ICombatArmy
+// +0x54, 0x004DC920), each army stack is matched to the unit that holds it, and the survivors are that unit's.
 
 void CombatStartFork();
 void BetweenActionsFork();
 void NextUnitFork();
 void UnitDeathFork();
 void DiveTakeOffFork();
+void ArmyStackUnitFork();
 
 int CombatStart_fork = 0x00AF5A2B;       // lea ecx,[esi+8] / mov byte [esi+0D8h],1 (esi = CCombat, ebp = time)
 int CombatStart_return = 0x00AF5A35;
@@ -31,6 +36,8 @@ int DiveTakeOff_fork = 0x00985474;       // cmp edi,esi / je 0098552Dh (ebp = di
 int DiveTakeOff_return = 0x0098547C;
 int DiveTakeOff_stay = 0x0098552D;       // the diver stays in the air
 int DiveTakeOff_land = 0x009854C9;       // the diver lands now
+int ArmyStackUnit_fork = 0x004DC9FD;     // call FUN_004D96A0: the unit of an army stack, as the army is written back
+int ArmyStackUnit_func = 0x004D96A0;     // thiscall(ICreature*), ret 4
 
 void CombatHooks_init(pugi::xml_document& doc) {
 	assembly_patches.push_back({ PATCH_HOOK, CombatStart_fork, 10, CombatStartFork, 0, 0, 0 });
@@ -38,6 +45,7 @@ void CombatHooks_init(pugi::xml_document& doc) {
 	assembly_patches.push_back({ PATCH_CALL, NextUnit_fork, 5, NextUnitFork, 0, 0, 0 });
 	assembly_patches.push_back({ PATCH_HOOK, UnitDeath_fork, 6, UnitDeathFork, 0, 0, 0 });
 	assembly_patches.push_back({ PATCH_HOOK, DiveTakeOff_fork, 8, DiveTakeOffFork, 0, 0, 0 });
+	assembly_patches.push_back({ PATCH_CALL, ArmyStackUnit_fork, 5, ArmyStackUnitFork, 0, 0, 0 });
 }
 
 typedef ICombatUnit*(__thiscall* CurrentUnitFn)(ICombat*, int);
@@ -118,6 +126,36 @@ static int __stdcall dive_take_off(ICombatUnit* diver) {
 	if (!combat || combat != running) return false;
 	Battle battle = { combat, combat->animation_end() };
 	return events::fire_dive(battle, diver);
+}
+
+// army stack -> the creature of the unit that stands in for it
+static PerCombat<std::map<ICreature*, ICreature*>> stand_ins;
+
+void stands_in_for(ICreature* stand_in, ICreature* replaced) {
+	stand_ins.value[replaced] = stand_in;
+}
+
+// The creature whose unit counts for the army stack. A combat writes an army back once: forgotten once read, as the
+// army stack goes on to the next combats.
+static ICreature* __fastcall creature_to_find(ICreature* army_stack) {
+	auto found = stand_ins.value.find(army_stack);
+	if (found == stand_ins.value.end()) return army_stack;
+	ICreature* stand_in = found->second;
+	stand_ins.value.erase(found);
+	return stand_in;
+}
+
+// Called in place of FUN_004D96A0: ecx = the side, [esp+4] = the army stack
+__declspec(naked) void ArmyStackUnitFork() {
+	__asm
+	{
+		push ecx
+		mov ecx, [esp + 8]
+		call creature_to_find
+		mov [esp + 8], eax
+		pop ecx
+		jmp [ArmyStackUnit_func]
+	}
 }
 
 // esi = CCombat, ebp = time

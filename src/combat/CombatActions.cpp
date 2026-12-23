@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "types/Creatures.h"
 #include "types/HeroClasses.h"
 #include "combat/CombatActions.h"
 #include "patches/LuaScript.h"
@@ -40,6 +41,11 @@ static const CastSpellFn cast_spell = (CastSpellFn)0x0097D7B0;
 typedef void(__thiscall* ReleaseRequestFn)(SpellRequest*);
 static const ReleaseRequestFn release_request = (ReleaseRequestFn)0x0041A3C0;
 
+// The cell of a new stack, as the add creature command picks it: out = the cell {x, y} or the nearest free one of the
+// creature's size (-1 = any column / row), with the combat's random generator among equals. al = a cell was found.
+typedef char(__fastcall* FreeCellFn)(int* out, ICombat* combat, int x, int y, int creature);
+static const FreeCellFn find_free_cell = (FreeCellFn)0x00B3FB50;
+
 // --- shots and hits, as the Elven Volley (0x00BC0CB0) ---
 
 struct UnitList { ICombatUnit** begin; ICombatUnit** end; ICombatUnit** capacity; };
@@ -52,6 +58,15 @@ static const AttackTargetFn attack_target = (AttackTargetFn)0x00A68740;
 typedef int(__fastcall* UseAbilityFn)(int spell, int* unit, int, int* cell, int time, int* context,
 	SpellRequest* result);
 static const UseAbilityFn use_ability_func = (UseAbilityFn)0x00984A00;
+
+// --- walks, as lua_commandMove (0x005661F0) and lua_commandMoveAttack (0x00566300) build them ---
+
+// A command moving the unit to the cell, then hitting the target when there is one. nullptr when there is no path.
+// (ecx, edx unused)
+typedef int*(__fastcall* BuildMoveFn)(int, int, int time, ICombat* combat, int* unit, int* target, int, const int* cell,
+	int, int, int mode, int);
+static const BuildMoveFn build_move = (BuildMoveFn)0x00C540C0;
+static const int move_mode = 2;            // as the two script commands
 
 // --- commands run directly ---
 
@@ -82,20 +97,65 @@ static void ends_at(Battle& battle, int time) {
 	if (time > battle.time) battle.time = time;
 }
 
-bool cast_free(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target) {
+// check_cell: the cell the game validates (no_cell for a spell on a unit or a mass spell); cell: the cell of the cast
+static bool cast(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target, const int* check_cell, int* cell) {
 	SpellRequest request = { nullptr, spell, nullptr, nullptr, nullptr };
-	if (!can_cast(0, &request, (int*)caster, (int*)target, 0, no_cell, no_cell, 0, 0)) {
+	if (!can_cast(0, &request, (int*)caster, (int*)target, 0, check_cell, no_cell, 0, 0)) {
 		release_request(&request);
 		return false;
 	}
-	int cell[4] = { no_cell[0], no_cell[1] };
-	if (target) target->position(cell);
 	SpellContext context;
 	spell_context_ctor(&context, &request, (int*)caster, (int*)target, cell, no_cell, 1.0f);
 	release_request(&request);
 	ends_at(battle, cast_spell(&context, battle.start(), 0, 0, 0));
 	spell_context_dtor(&context);
 	return true;
+}
+
+bool cast_free(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target) {
+	int cell[4] = { no_cell[0], no_cell[1] };
+	if (target) target->position(cell);
+	return cast(battle, caster, spell, target, no_cell, cell);
+}
+
+bool cast_free_at(Battle& battle, ICombatUnit* caster, int spell, int x, int y) {
+	int cell[4] = { x, y };
+	return cast(battle, caster, spell, nullptr, cell, cell);
+}
+
+bool nearest_free_cell(ICombat* combat, int& x, int& y) {
+	int cell[2] = { x, y };
+	if (!find_free_cell(cell, combat, x, y, CREATURE_PEASANT)) return false;     // any creature of one tile
+	x = cell[0];
+	y = cell[1];
+	return true;
+}
+
+static ICombatCommand* plan(Battle& battle, ICombatUnit* unit, ICombatUnit* target, const int* cell, int time) {
+	int* command = build_move(0, 0, time, battle.combat, (int*)unit, (int*)target, 0, cell, 0, 0, move_mode, 0);
+	if (!command || (((unsigned char*)command)[7] & 0x80)) return nullptr;
+	return (ICombatCommand*)command;
+}
+
+ICombatCommand* plan_walk(Battle& battle, ICombatUnit* unit, int x, int y, int time) {
+	int cell[4] = { x, y };
+	return plan(battle, unit, nullptr, cell, time);
+}
+
+ICombatCommand* plan_charge(Battle& battle, ICombatUnit* unit, ICombatUnit* target) {
+	int cell[4] = { 0 };
+	target->position(cell);
+	return plan(battle, unit, target, cell, battle.start());
+}
+
+// The command refuses a unit whose ATB is low: full ATB for the walk, then its own back.
+void run_walk(Battle& battle, ICombatUnit* unit, ICombatCommand* walk) {
+	float atb = unit->atb();
+	unit->set_atb(atb_full);
+	walk->execute();
+	walk->destroy();
+	unit->set_atb(atb);
+	ends_at(battle, battle.combat->animation_end());
 }
 
 static void attack(Battle& battle, ICombatUnit* attacker, ICombatUnit* target, bool ranged) {
@@ -169,6 +229,21 @@ void remove_unit(ICombatUnit* unit) {
 	ICombatCommand* command = (ICombatCommand*)memory;
 	command->execute();
 	command->destroy();
+}
+
+static ICreature* creature_of(ICombatUnit* unit) {
+	return ((ICombatStack*)unit->combat_stack())->creature();
+}
+
+ICombatUnit* upgrade_for_combat(Battle& battle, ICombatArmy* army, ICombatUnit* unit, int type, const std::string& name) {
+	int cell[4] = { 0 };
+	unit->position(cell);
+	int count = unit->count();
+	ICreature* replaced = creature_of(unit);
+	remove_unit(unit);
+	ICombatUnit* upgraded = add_stack(battle, army, type, count, cell[0], cell[1], name, false);
+	if (upgraded) stands_in_for(creature_of(upgraded), replaced);
+	return upgraded;
 }
 
 void play_animation(ICombatUnit* unit, const char* name) {

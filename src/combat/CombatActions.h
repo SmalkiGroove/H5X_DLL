@@ -36,6 +36,19 @@ const float atb_full = 1.0f;
 // The caster casts the spell for free: no mana, no ATB, no turn (as the Vessel of Elrath). target = nullptr for a mass
 // spell. false when the game does not allow this spell on this target.
 bool cast_free(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target);
+// The same for a spell cast on a cell of the battlefield (Summon Hive).
+bool cast_free_at(Battle& battle, ICombatUnit* caster, int spell, int x, int y);
+// Moves {x, y} to the nearest cell where something of one tile fits, unchanged when it is free: the search the game
+// places an added stack with. false when the battlefield is full.
+bool nearest_free_cell(ICombat* combat, int& x, int& y);
+// Walks out of turn are planned then run, so that the log line of a trigger comes before them.
+// The walk of the stack to the cell, starting at `time` (stacks given the same one move together): nullptr when it
+// cannot get there.
+ICombatCommand* plan_walk(Battle& battle, ICombatUnit* unit, int x, int y, int time);
+// The walk of the stack up to the target, which it then hits: nullptr when it cannot reach it.
+ICombatCommand* plan_charge(Battle& battle, ICombatUnit* unit, ICombatUnit* target);
+// Runs the planned walk of the stack, its ATB unchanged.
+void run_walk(Battle& battle, ICombatUnit* unit, ICombatCommand* walk);
 // The shooter shoots at the target out of turn (as the Elven Volley): no ATB.
 void shoot(Battle& battle, ICombatUnit* shooter, ICombatUnit* target);
 // The same without shooting: the attacker hits the target it stands next to.
@@ -49,6 +62,12 @@ ICombatUnit* add_stack(Battle& battle, ICombatArmy* army, int type, int count, i
 // The same with a new script name, in the column `offset` from the side's end of the battlefield, on any free row.
 ICombatUnit* add_stack_at_side(Battle& battle, int side, int type, int count, int offset, bool summoned);
 void remove_unit(ICombatUnit* unit);
+// A stack of `type` in place of the army stack, with its size and on its cell, for this combat only: nullptr when it
+// could not be added. The army keeps the replaced stack, less what the new one loses.
+ICombatUnit* upgrade_for_combat(Battle& battle, ICombatArmy* army, ICombatUnit* unit, int type, const std::string& name);
+// At the end of the combat, the army counts the survivors of the creature `stand_in` as those of its stack `replaced`
+// (events/CombatHooks.cpp).
+void stands_in_for(ICreature* stand_in, ICreature* replaced);
 // The unit plays one of its animations once ("happy"...).
 void play_animation(ICombatUnit* unit, const char* name);
 // The game's Guardian Angel effect of the army on this stack, from this time; returns when it ends

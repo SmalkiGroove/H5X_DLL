@@ -114,6 +114,7 @@ void TemptressTweak_init(pugi::xml_document& doc);
 void InfantryCommanderTweak_init(pugi::xml_document& doc);
 void Enlightened_init(pugi::xml_document& doc);
 void LoneHunterTweak_init(pugi::xml_document& doc);
+void JenovaStartAtb_init(pugi::xml_document& doc);
 void ExhausterTweak_init(pugi::xml_document& doc);
 void SpecBlackKnights_init(pugi::xml_document& doc);
 

@@ -15,11 +15,12 @@
 --   levels        number of level ups (optional)
 --   stats         { {STAT_*, amount}, ... }    stat changes (optional)
 
-TEST_SCENARIO = "creature"
+TEST_SCENARIO = "preserve"
 -- A hero brought next to the first one and used instead, "" = the player's own hero. build_map.py puts it in the reserve
 -- of player 1: rebuild the map after changing it, and play player 1. (Script names: Christian, Maeve,
--- Orrin (Dougal), Laszlo, Sarge (Klaus), Axel (Freyda), GodricMP, RedHeavenHero06 (Gabrielle), Sovereign, Eruina)
-TEST_HERO = "Eruina"
+-- Orrin (Dougal), Laszlo, Sarge (Klaus), Axel (Freyda), GodricMP, RedHeavenHero06 (Gabrielle), Sovereign, Eruina,
+-- Nadaur, Jenova, Heam, Linaas, Diraya, Vinrael, Vaniel, Arniel)
+TEST_HERO = "Vinrael"
 TEST_RESTART = not nil        -- start the scenario again after each battle
 TEST_RESTART_DELAY = 25       -- adventure map steps (about 0.2 s each)
 
@@ -192,6 +193,17 @@ function TestScenarios()
 		army = { {CREATURE_PEASANT, 20}, {CREATURE_FOOTMAN, 30}, {CREATURE_MARKSMAN, 30} },
 		skills = { SKILL_COURAGE, PERK_GUARDIAN_ANGEL },
 		enemy = { {CREATURE_SKELETON, 100}, {CREATURE_WALKING_DEAD, 40} },
+	},
+	-- Preserve hero specializations (pick Preserve for player 1): set TEST_HERO. Nadaur: Righteous Might, a full ATB per
+	-- enemy stack killed; Jenova: no attack before the combat; Heam: a shot; Linaas: the back row stays; Diraya: two hives,
+	-- mana between hero and Sprites; Vinrael: Mass Haste; Vaniel: Druids of the Council (check the Druid count after the
+	-- battle); Arniel: let the single Wolf die.
+	preserve = {
+		army = { {CREATURE_WOOD_ELF, 30}, {CREATURE_DRUID, 8}, {CREATURE_DRUID, 15}, {CREATURE_SPRITE, 40},
+			{CREATURE_WOLF, 1}, {CREATURE_WOLF, 15}, {CREATURE_WOLF, 15} },
+		levels = 4,
+		stats = { {STAT_KNOWLEDGE, 10} },
+		enemy = { {CREATURE_SKELETON, 5}, {CREATURE_SKELETON_ARCHER, 60}, {CREATURE_SKELETON, 100} },
 	},
 	-- Haven hero specializations, H5.log lines start with the hero ("Vittorio: ..."): set TEST_HERO, the army has a stack for each of them
 	haven = {
