@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "types/Artifacts.h"
+#include "types/Creatures.h"
 #include "types/HeroClasses.h"
 #include "Artfset.h"
 
@@ -39,12 +40,6 @@ int AcademyCasterMana_return = 0x009783D2;        // jne (flags of the cmp)
 int AcademyCasterResist_fork = 0x0097CF9A;        // push 2Dh / mov ecx,eax / call func_CountEquippedArtifact
 int AcademyCasterResist_return = 0x0097CFA3;      // test eax,eax / jne 0x0097D0B0 (no resistance)
 
-enum AcademyMage {
-	CREATURE_MAGE = 63,
-	CREATURE_ARCH_MAGE = 64,
-	CREATURE_BATTLE_MAGE = 162,
-};
-
 static const float academy_spellpower_per_point = 0.02f;  // per knowledge (hero) / max mana (casters)
 static const float academy_cast_atb_saved = 0.15f;
 static const float academy_starting_atb = 0.5f;
@@ -74,14 +69,7 @@ static bool is_caster(ICombatUnit* unit) {
 
 static bool is_mage(ICombatUnit* unit) {
 	ICreature* creature = ((ICombatCreature*)unit)->creature();
-	if (!creature) return false;
-	switch (creature->type_id) {
-	case CREATURE_MAGE:
-	case CREATURE_ARCH_MAGE:
-	case CREATURE_BATTLE_MAGE:
-		return true;
-	}
-	return false;
+	return creature && creature->base_type_id() == CREATURE_MAGI;
 }
 
 // Owner hero with at least `pieces` pieces (and the Academy class when `academy`), else nullptr.

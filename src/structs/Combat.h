@@ -207,6 +207,34 @@ struct ICombat {
 	}
 };
 
+// NWorld combat commands (CSummonCombatCreaturesCmd 0x00E17FF8, CRemoveCombatCreatureCmd 0x00E17B74, CPlayAnimation
+// 0x00E17F44...): what the combat script and the screen post. The DLL runs them itself from inside the combat simulation,
+// which every machine executes, instead of posting them.
+typedef void*(__thiscall* DestroyCommandFn)(int*, int);
+typedef char(__thiscall* ExecuteCommandFn)(int*);
+
+struct CombatCommand_vtable {
+	int* call_0;
+	int* call_4;
+	DestroyCommandFn destroy; // 0x08 (8) - scalar deleting destructor, thiscall(1 = free the object too)
+	int* call_12;
+	int* call_16;
+	int* call_20;
+	int* call_24;
+	ExecuteCommandFn execute; // 0x1C (28) - runs the command on the combat of its arguments
+};
+
+struct ICombatCommand {
+	CombatCommand_vtable* instance;
+
+	bool execute() {
+		return instance->execute((int*)this) != 0;
+	}
+	void destroy() {
+		instance->destroy((int*)this, 1);
+	}
+};
+
 // NCombatArenaScript::ICombatArenaCommon: owner of the "combat" Lua engine, a virtual base of NUI::CCombatArenaScreen
 // (subobject +0x57C, vtable 0x00E1D95C).
 enum {

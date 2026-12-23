@@ -515,10 +515,19 @@
     <ClCompile Include="src\patches\ArtifactRoutines.cpp">
       <Filter>Source Files\patches\Functions</Filter>
     </ClCompile>
-    <ClCompile Include="src\patches\CombatCommands.cpp">
+    <ClCompile Include="src\patches\CombatActions.cpp">
+      <Filter>Source Files\patches\Functions</Filter>
+    </ClCompile>
+    <ClCompile Include="src\patches\CombatEvents.cpp">
+      <Filter>Source Files\patches\Functions</Filter>
+    </ClCompile>
+    <ClCompile Include="src\patches\CombatFeedback.cpp">
       <Filter>Source Files\patches\Functions</Filter>
     </ClCompile>
     <ClCompile Include="src\patches\SkillRoutines.cpp">
+      <Filter>Source Files\patches\Functions</Filter>
+    </ClCompile>
+    <ClCompile Include="src\patches\HeroRoutinesHaven.cpp">
       <Filter>Source Files\patches\Functions</Filter>
     </ClCompile>
     <ClCompile Include="src\patches\StaffOfTheSaint.cpp">

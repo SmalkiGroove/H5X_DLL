@@ -1,7 +1,8 @@
 #include "pch.h"
 #include "LuaScript.h"
-#include "CombatCommands.h"
 #include "structs/Combat.h"
+#include <string>
+#include <vector>
 
 // LUA: UnitCastAreaSpell(unit, spell, x, y) accepts -1 for x and / or y, like SummonCreature
 // lua_UnitCastAreaSpell (0x00569E60) casts through FUN_00566940 (validation FUN_00982010, then the cast command
@@ -16,6 +17,24 @@ int LuaCastAreaSpell_call = 0x0056A027;     // call FUN_00566940 in lua_UnitCast
 
 void LuaCastAreaSpell_init(pugi::xml_document& doc) {
 	assembly_patches.push_back({ PATCH_CALL, LuaCastAreaSpell_call, 5, LuaCastAreaSpellCall, 0, 0, 0 });
+}
+
+static int CombatCast_func = 0x00566940;   // thiscall(ecx caster, eax target unit or 0; arena, spell, cell*), ret 0Ch
+
+// The command cast of the combat script functions: validation FUN_00982010, then the cast posted to the arena
+static bool cast_spell_command(int* caster, int* target, int* arena, int spell, int* cell) {
+	char result;
+	__asm
+	{
+		push cell
+		push spell
+		push arena
+		mov eax, target
+		mov ecx, caster
+		call [CombatCast_func]
+		mov result, al
+	}
+	return result != 0;
 }
 
 static bool __stdcall cast_area_spell(int* caster, int* target, int* arena, int spell, int* cell) {

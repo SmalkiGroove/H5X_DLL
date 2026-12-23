@@ -217,8 +217,11 @@
     <ClCompile Include="src\patches\ModStartingEffects.cpp" />
     <ClCompile Include="src\patches\AbilityRoutines.cpp" />
     <ClCompile Include="src\patches\ArtifactRoutines.cpp" />
-    <ClCompile Include="src\patches\CombatCommands.cpp" />
+    <ClCompile Include="src\patches\CombatActions.cpp" />
+    <ClCompile Include="src\patches\CombatEvents.cpp" />
+    <ClCompile Include="src\patches\CombatFeedback.cpp" />
     <ClCompile Include="src\patches\SkillRoutines.cpp" />
+    <ClCompile Include="src\patches\HeroRoutinesHaven.cpp" />
     <ClCompile Include="src\patches\DragonArtifactsTweaks.cpp" />
     <ClCompile Include="src\patches\Dragonsbane.cpp" />
     <ClCompile Include="src\patches\SecretsOfDestruct.cpp" />

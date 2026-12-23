@@ -1,29 +1,24 @@
 #include "pch.h"
+#include "types/Creatures.h"
 #include "types/HeroSpecs.h"
 #include "types/Spells.h"
-#include "ArtifactRoutines.h"
-#include "CombatCommands.h"
-#include "LuaScript.h"
-#include "SkillRoutines.h"
+#include "CombatRoutines.h"
+#include "CombatFeedback.h"
 #include <map>
 #include <vector>
 
-// SKILL ROUTINES (ported from the combat Lua, skills-routines-combat.lua)
-//
-// At the combat start:
-// (249) Shatter Magic: the enemy hero and enemy creature casters lose 10% of their maximum mana per mastery. Marder
-// (Mindreaver) takes twice as much from the enemy hero.
-// (185) Houndmasters: a stack of 10 + 2 * hero level + (1 to hero level) Wolves joins for the combat. Arniel (Wolf Tamer)
-// gets two of them, a Hound Master gets Hell Hounds with one more per hero level.
-// (84) Elemental Balance: for each enemy elemental stack (orb summons included), a stack of the opposite element and of
-// the same size joins for the combat. The Summon Elementals spell is handled by the game.
-// (21) Rush: a random creature stack of the hero acts next.
-// At the start of the hero's turn:
-// (113) Imbue Ballista: the hero's ballista acts next.
-// At the end of the combat:
-// (78) Guardian Angel: when the enemy has no unit left, an Archangel appears, resurrects the stack of the starting army
-// with the most valuable losses (creatures lost * 2 ^ tier), and disappears. The defeat case is handled by the game, and
-// the victory reuses its effect (FUN_00988860), with the stack chosen here: the game's own choice only takes dead stacks.
+// SKILLS AND PERKS, in combat (their description texts)
+// (249) Shatter Magic: burns 10 / 20 / 30% of the total mana of the enemy casters at the start of combats, the enemy hero
+// included. Marder (Mindreaver) burns twice as much of the enemy hero's.
+// (185) Houndmasters: a stack of Wolves joins the army for the combat, 10 plus 2 to 3 times the hero level of them. A Hound
+// Master gets Hell Hounds, one more per hero level; Arniel (Wolf Tamer) gets two stacks.
+// (84) Elemental Balance: at the start of combat, for every enemy elemental stack, the opposite element is summoned with the
+// same size. The game handles the enemy's Summon Elementals spell.
+// (21) Rush: a random creature in the hero's army starts with 100% ATB.
+// (113) Imbue Ballista: each hero turn resets the Ballista's ATB to 100%.
+// (78) Guardian Angel: when the enemy has no unit left, an Archangel appears, resurrects the stack of the starting army with
+// the most valuable losses (creatures lost * 2 ^ tier), and disappears. The defeat case is handled by the game, and the
+// victory reuses its effect (FUN_00988860), with the stack chosen here: the game's own choice only takes dead stacks.
 //
 // A hook in the end of combat check (FUN_00AF4F40) starts the effect on every machine and answers "busy" once. The world
 // does not check again while the armies are animating, so the combat ends when the Angel is done.
@@ -42,8 +37,7 @@ void SkillRoutines_init(pugi::xml_document& doc) {
 	assembly_patches.push_back({ PATCH_HOOK, GuardianAngelTarget_fork, 7, GuardianAngelTargetFork, 0, 0, 0 });
 }
 
-static const float rush_atb = 0.999f;
-static const float imbue_ballista_atb = 0.999f;
+static const float atb_full = 1.0f;
 static const int shatter_percent_per_mastery = 10;
 static const int houndmasters_base = 10;
 static const int houndmasters_per_level = 2;
@@ -59,45 +53,18 @@ typedef char(__fastcall* CanResurrectDeadFn)(ICombat* combat, ICombatUnit* unit)
 static const CanResurrectDeadFn can_resurrect_dead = (CanResurrectDeadFn)0x00977DA0;
 
 static ICombatUnit* angel_target = nullptr;      // set while the effect runs for a victory, nullptr = its own choice
-static IArena* log_arena = nullptr;              // of the current combat, for the line of the Angel
-
-enum {
-	CREATURE_HELL_HOUND = 19,
-	CREATURE_FIRE_ELEMENTAL = 85,
-	CREATURE_WATER_ELEMENTAL = 86,
-	CREATURE_EARTH_ELEMENTAL = 87,
-	CREATURE_AIR_ELEMENTAL = 88,
-	CREATURE_WOLF = 113,
-};
-
-static int creature_type(ICombatUnit* unit) {
-	return ((ICombatStack*)unit->combat_stack())->creature()->type_id;
-}
-
-// The living creature stacks of the side
-static std::vector<ICombatUnit*> creature_stacks(ICombatArmy* army) {
-	std::vector<ICombatUnit*> stacks;
-	SideUnits units(army);
-	for (int i = 0; i < units.size(); i++) {
-		ICombatUnit* unit = units[i];
-		if (unit && is_creature(unit) && !unit->is_dead()) stacks.push_back(unit);
-	}
-	return stacks;
-}
-
-static void burn_mana(IArena* arena, ICombatUnit* source, ICombatUnit* target, int burn, int mastery) {
+static void burn_mana(Battle& battle, ICombatUnit* source, ICombatUnit* target, int burn, int mastery) {
 	int mana = target->current_mana();
 	if (burn > mana) burn = mana;
 	if (burn <= 0) return;
-	writeLog(INFO, "SkillRoutines: Shatter Magic, mana " + std::to_string(mana) + " -> " + std::to_string(mana - burn));
-	set_mana(arena, target, mana - burn);
-	queue_trigger_visual(arena, target, shatter_magic_visual[mastery - 1]);
-	queue_log_line(arena, shatter_magic_log[mastery - 1], source, target, burn);
+	target->set_current_mana(mana - burn);
+	combat_log(battle, shatter_magic_log[mastery - 1], source, target, burn);
+	combat_visual(battle, target, shatter_magic_visual[mastery - 1]);
 }
 
-static void shatter_magic(IArena* arena, ICombat* combat, int side, IHero* hero, ICombatUnit* hero_unit) {
+static void shatter_magic(Battle& battle, int side, IHero* hero, ICombatUnit* hero_unit) {
 	int mastery = hero->skill_mastery(SKILL_SHATTER_MAGIC);
-	ICombatArmy* enemy = combat->army(1 - side);
+	ICombatArmy* enemy = battle.combat->army(1 - side);
 	if (mastery < 1 || !enemy) return;
 	if (mastery > 3) mastery = 3;
 	int percent = shatter_percent_per_mastery * mastery;
@@ -106,34 +73,57 @@ static void shatter_magic(IArena* arena, ICombat* combat, int side, IHero* hero,
 	if (enemy_hero) {
 		int burn = (enemy_hero->max_mana() * percent + 50) / 100;
 		if (is_hero_named(hero, "Marder")) burn *= 2;
-		burn_mana(arena, hero_unit, enemy_hero, burn, mastery);
+		burn_mana(battle, hero_unit, enemy_hero, burn, mastery);
 	}
 	for (ICombatUnit* unit : creature_stacks(enemy)) {
-		burn_mana(arena, hero_unit, unit, (unit->max_mana() * percent + 50) / 100, mastery);
+		burn_mana(battle, hero_unit, unit, (unit->max_mana() * percent + 50) / 100, mastery);
 	}
 }
 
-// A stack that is gone after the combat, with its log line when it arrives
-static void summon(IArena* arena, int side, ICombatArmy* army, int type, int amount, int offset,
-	const TriggerVisual& visual, const TriggerLog& log, ICombatUnit* hero_unit) {
-	watch_new_stack(arena, army, type, &visual, &log, hero_unit);
-	add_stack(arena, army, side, type, amount, offset, true);
+// A stack that is gone after the combat, with its visual on it and its combat log line
+static void summon(Battle& battle, int side, int type, int count, int offset, const TriggerVisual& visual,
+	const TriggerLog& log, ICombatUnit* hero_unit) {
+	ICombatUnit* stack = add_stack_at_side(battle, side, type, count, offset, true);
+	if (!stack) return;
+	combat_log(battle, log, hero_unit, stack, stack->count());
+	combat_visual(battle, stack, visual);
 }
 
-static void houndmasters(IArena* arena, ICombat* combat, int side, IHero* hero, ICombatUnit* hero_unit) {
+static void houndmasters(Battle& battle, int side, IHero* hero, ICombatUnit* hero_unit) {
 	int level = hero->level();
 	if (hero->skill_mastery(PERK_HOUNDMASTERS) < 1 || level < 1) return;
-	int amount = houndmasters_base + houndmasters_per_level * level
-		+ (int)combat_script_random((int*)combat, level) + 1;
+	// between 2 and 3 times the level
+	int count = houndmasters_base + houndmasters_per_level * level + battle.random(level + 1);
 	int type = CREATURE_WOLF;
 	if (hero->has_spec(HERO_SPEC_HOUNDS)) {
 		type = CREATURE_HELL_HOUND;
-		amount += level;
+		count += level;
 	}
 	int stacks = is_hero_named(hero, "Arniel") ? 2 : 1;
 	for (int i = 0; i < stacks; i++) {
-		summon(arena, side, combat->army(side), type, amount, houndmasters_offset, houndmasters_visual,
-			houndmasters_log, hero_unit);
+		summon(battle, side, type, count, houndmasters_offset, houndmasters_visual, houndmasters_log, hero_unit);
+	}
+}
+
+static void rush(Battle& battle, int side, IHero* hero, ICombatUnit* hero_unit) {
+	if (hero->skill_mastery(PERK_RUSH) < 1) return;
+	std::vector<ICombatUnit*> stacks = creature_stacks(battle.combat->army(side));
+	if (stacks.empty()) return;
+	ICombatUnit* unit = stacks[battle.random((int)stacks.size())];
+	unit->set_atb(atb_full);
+	combat_log(battle, rush_log, hero_unit, unit);
+	combat_visual(battle, unit, rush_visual);
+}
+
+void skill_combat_start(Battle& battle) {
+	for (int side = 0; side < 2; side++) {
+		ICombatArmy* army = battle.combat->army(side);
+		IHero* hero = army ? side_hero(army) : nullptr;
+		ICombatUnit* hero_unit = army ? side_hero_unit(army) : nullptr;
+		if (!hero || !hero_unit) continue;
+		shatter_magic(battle, side, hero, hero_unit);
+		houndmasters(battle, side, hero, hero_unit);
+		rush(battle, side, hero, hero_unit);
 	}
 }
 
@@ -147,57 +137,42 @@ static int opposite_elemental(int type) {
 	}
 }
 
-static void elemental_balance(IArena* arena, ICombat* combat, int side, IHero* hero, ICombatUnit* hero_unit) {
-	ICombatArmy* enemy = combat->army(1 - side);
-	if (hero->skill_mastery(PERK_ELEMENTAL_BALANCE) < 1 || !enemy) return;
-	// the enemy stacks there now, and those of the enemy's orbs, which appear later
-	std::vector<OrbSummon> elementals = orb_summons(enemy);
-	for (ICombatUnit* unit : creature_stacks(enemy)) elementals.push_back({ creature_type(unit), unit->count() });
-	for (const OrbSummon& elemental : elementals) {
-		int type = opposite_elemental(elemental.type);
-		if (!type) continue;
-		summon(arena, side, combat->army(side), type, elemental.count, elemental_offset, elemental_balance_visual,
-			elemental_balance_log, hero_unit);
+// Elemental Balance answers the elemental stacks there after the other summons, those of both sides counted before either
+// side answers.
+void skill_summons(Battle& battle) {
+	struct Answer {
+		int side;
+		int type;
+		int count;
+		ICombatUnit* hero_unit;
+	};
+	std::vector<Answer> answers;
+	for (int side = 0; side < 2; side++) {
+		ICombatArmy* army = battle.combat->army(side);
+		ICombatArmy* enemy = battle.combat->army(1 - side);
+		IHero* hero = army ? side_hero(army) : nullptr;
+		ICombatUnit* hero_unit = army ? side_hero_unit(army) : nullptr;
+		if (!hero || !hero_unit || !enemy || hero->skill_mastery(PERK_ELEMENTAL_BALANCE) < 1) continue;
+		for (ICombatUnit* unit : creature_stacks(enemy)) {
+			int type = opposite_elemental(creature_type(unit));
+			if (type) answers.push_back({ side, type, unit->count(), hero_unit });
+		}
+	}
+	for (const Answer& answer : answers) {
+		summon(battle, answer.side, answer.type, answer.count, elemental_offset, elemental_balance_visual,
+			elemental_balance_log, answer.hero_unit);
 	}
 }
 
-static void rush(IArena* arena, ICombat* combat, int side, IHero* hero, ICombatUnit* hero_unit) {
-	if (hero->skill_mastery(PERK_RUSH) < 1) return;
-	std::vector<ICombatUnit*> stacks = creature_stacks(combat->army(side));
-	if (stacks.empty()) return;
-	ICombatUnit* unit = stacks[combat_script_random((int*)combat, (unsigned int)stacks.size())];
-	writeLog(INFO, "SkillRoutines: Rush on " + unit_name(combat, unit));
-	post_set_atb(arena, unit, rush_atb);
-	queue_trigger_visual(arena, unit, rush_visual);
-	queue_log_line(arena, rush_log, hero_unit, unit);
-}
-
-void skill_routines_arena(IArena* arena) {
-	log_arena = arena;
-}
-
-void skill_combat_start(IArena* arena, ICombat* combat, int side) {
-	ICombatArmy* army = combat->army(side);
-	if (!army) return;
-	IHero* hero = side_hero(army);
-	ICombatUnit* hero_unit = side_hero_unit(army);
-	if (!hero || !hero_unit) return;
-	shatter_magic(arena, combat, side, hero, hero_unit);
-	houndmasters(arena, combat, side, hero, hero_unit);
-	elemental_balance(arena, combat, side, hero, hero_unit);
-	rush(arena, combat, side, hero, hero_unit);
-}
-
-void skill_routines_turn(int* manager, ICombatUnit* unit) {
+void skill_turn(Battle& battle, ICombatUnit* unit) {
 	if (!unit->hero_interface()) return;
-	IHero* hero = owner_hero(unit);
+	IHero* hero = side_hero(unit->side());
 	if (!hero || hero->skill_mastery(PERK_IMBUE_BALLISTA) < 1) return;
 	ICombatUnit* ballista = side_ballista(unit->side());
-	IArena* arena = combat_arena(manager);
-	if (!ballista || ballista->is_dead() || !arena) return;
-	post_set_atb(arena, ballista, imbue_ballista_atb);
-	queue_trigger_visual(arena, ballista, imbue_ballista_visual);
-	write_log_line(arena, imbue_ballista_log, unit);
+	if (!ballista || ballista->is_dead()) return;
+	ballista->set_atb(atb_full);
+	combat_log(battle, imbue_ballista_log, unit);
+	combat_visual(battle, ballista, imbue_ballista_visual);
 }
 
 // --- Guardian Angel ---
@@ -262,10 +237,11 @@ static int __fastcall finish_check(ICombat* combat) {
 	std::string name = unit_name(combat, target);
 	int before = target->is_dead() ? 0 : target->count();
 	// written first: the screen adds the line of the resurrection when it plays it
+	Battle battle = { combat, combat->animation_end() };
 	ICombatUnit* hero_unit = side_hero_unit(army);
-	if (log_arena && hero_unit) write_log_line(log_arena, guardian_angel_log, hero_unit, target);
+	if (hero_unit) combat_log(battle, guardian_angel_log, hero_unit, target);
 	angel_target = target;
-	guardian_angel_effect(combat->animation_end(), army);
+	guardian_angel_effect(battle.time, army);
 	angel_target = nullptr;
 	writeLog(INFO, "SkillRoutines: Guardian Angel on " + name + ", " + std::to_string(before) + " -> "
 		+ std::to_string(target->is_dead() ? 0 : target->count()) + " creatures");

@@ -2,7 +2,7 @@
 #include "types/Artifacts.h"
 #include "types/Spells.h"
 #include "Artfset.h"
-#include "AbilityRoutines.h"
+#include "CombatRoutines.h"
 
 // EFFECTS PUT ON EVERY CREATURE AT COMBAT START BY THE ENEMY HERO (neutrals included)
 // Frost set (21), 4 pieces : Frozen (ArtfsetFrost.cpp)
@@ -42,7 +42,7 @@ static void add_display_effect(ICombatUnit* unit, int effect, ICombatUnit* caste
 // creature = CCombatCreature (CombatUnit at +4 + [[+4]+8])
 static void __fastcall starting_effects(char* creature) {
 	ICombatUnit* unit = (ICombatUnit*)(creature + 4 + *(int*)(*(int*)(creature + 4) + 8));
-	ability_routines_combat_start(unit);  // creature abilities active from the start (AbilityRoutines.cpp)
+	ability_unit_init(unit);  // creature abilities active from the start (AbilityRoutines.cpp)
 	// enemy side (vtable +0x10) -> its NWorld::ICombatHero (vtable +0x0C)
 	ICombatHero* enemy = combat_creature_detail::combat_hero_from_outer(combat_creature_detail::side_combat_hero(unit->enemy_side()));
 	if (!enemy) return;

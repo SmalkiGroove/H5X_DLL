@@ -3,7 +3,7 @@
 #include "types/Spells.h"
 
 // What each native combat trigger shows: one entry per trigger, so that each can be changed on its own
-// (queue_trigger_visual, CombatCommands.h). A new trigger gets a new entry: ask which visual it should have.
+// (combat_visual, CombatFeedback.h). A new trigger gets a new entry: ask which visual it should have.
 struct TriggerVisual {
 	const char* sign;        // text file of the flying sign over the unit, nullptr = none
 	int spell;               // spell whose visual is played on the unit, 0 = none
@@ -55,6 +55,15 @@ static const TriggerVisual shatter_magic_visual[3] = {       // on each enemy th
 	{ "/Text/Game/Skills/Common/ShatterMagic/2/Name.txt", SPELL_DISPEL, nullptr },
 	{ "/Text/Game/Skills/Common/ShatterMagic/3/Name.txt", SPELL_DISPEL, nullptr },
 };
+// Haven heroes: an effect that shows an action (shot, ability, cast, dive) gets nothing on top
+static const TriggerVisual siege_engineer_visual = { nullptr, 0, nullptr };              // on the ballista
+static const TriggerVisual archer_commander_visual = { nullptr, 0, nullptr, "GOOD_MORALE" };      // on the Archers
+static const TriggerVisual infantry_commander_visual = { nullptr, 0, nullptr };          // on the Footmen
+static const TriggerVisual cavalry_commander_visual = { nullptr, 0, nullptr };
+static const TriggerVisual white_knight_visual = { nullptr, 0, nullptr };
+static const TriggerVisual beloved_of_the_people_visual = { nullptr, 0, nullptr, "GOOD_MORALE" }; // on the Peasants
+static const TriggerVisual protector_of_elrath_visual = { nullptr, 0, nullptr };
+static const TriggerVisual sky_rider_visual = { nullptr, 0, nullptr };
 static const TriggerVisual rush_visual = { nullptr, 0, nullptr, "GOOD_MORALE" };        // on the boosted stack
 static const TriggerVisual imbue_ballista_visual = { nullptr, 0, nullptr };             // on the ballista, every hero turn
 static const TriggerVisual houndmasters_visual = { nullptr, 0, nullptr };               // summon: nothing is added
@@ -102,6 +111,22 @@ static const TriggerLog shatter_magic_log[3] = {
 	{ "/Text/Game/Skills/Common/ShatterMagic/2/Name.txt", L"{target} loses {value} mana." },
 	{ "/Text/Game/Skills/Common/ShatterMagic/3/Name.txt", L"{target} loses {value} mana." },
 };
+static const TriggerLog siege_engineer_log = { "/Text/Game/Heroes/Specializations/Haven/Vittorio/Name.txt",
+	L"{source}'s ballista fires a salvo." };
+static const TriggerLog archer_commander_log = { "/Text/Game/Heroes/Specializations/Haven/Dougal/Name.txt",
+	L"{target} starts with a full ATB." };
+static const TriggerLog infantry_commander_log = { "/Text/Game/Heroes/Specializations/Haven/Laszlo/Name.txt",
+	L"{target} uses Warm-Up." };
+static const TriggerLog cavalry_commander_log = { "/Text/Game/Heroes/Specializations/Haven/Klaus/Name.txt",
+	L"{target} receives Retaliation Strike." };
+static const TriggerLog white_knight_log = { "/Text/Game/Heroes/Specializations/Haven/Freyda/Name.txt",
+	L"{source} casts Prayer." };
+static const TriggerLog beloved_of_the_people_log = { "/Text/Game/Heroes/Specializations/Haven/Maeve/Name.txt",
+	L"{target} acts right after {source}." };
+static const TriggerLog protector_of_elrath_log = { "/Text/Game/Heroes/Specializations/Haven/Godric/Name.txt",
+	L"{source} casts Endurance on {target}." };
+static const TriggerLog sky_rider_log = { "/Text/Game/Heroes/Specializations/Haven/Gabrielle/Name.txt",
+	L"{target} dives at once." };
 static const TriggerLog rush_log = { "/Text/Game/Skills/Common/Training/Rush/Name.txt",
 	L"{target} starts with a full ATB." };
 static const TriggerLog imbue_ballista_log = { "/Text/Game/Skills/Unique/Avenger/ImbueBallista/Name.txt",

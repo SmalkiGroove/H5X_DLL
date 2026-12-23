@@ -1,0 +1,256 @@
+#include "pch.h"
+#include "CombatActions.h"
+#include "LuaScript.h"
+
+// The actions and queries of the native combat routines (CombatActions.h). No patch: the actions call the functions the
+// game itself uses for the same thing.
+
+// Summon columns: the offset from the hero's end of the battlefield (the Lua SummonCreatureSideOffset)
+static const int first_column = 2;
+static const int last_column = 15;
+static const int WAR_MACHINE_BALLISTA = 1;
+
+struct EngineString { const char* begin; const char* end; const char* capacity; };
+
+static EngineString engine_view(const std::string& text) {
+	const char* end = text.c_str() + text.size();
+	return { text.c_str(), end, end };
+}
+
+// --- spell casts, as func_CheckVesselOfElrath (0x00BBEDA0) ---
+
+// {caster object, spell ID, vector of targets}: the request of a cast, also the result of an ability
+struct SpellRequest { int* object; int spell; void* begin; void* end; void* capacity; };
+struct SpellContext { unsigned char bytes[0x3C]; };
+
+static const int* const no_cell = (const int*)0x00F78138;
+// al = the spell can be cast on this
+typedef char(__fastcall* CanCastFn)(int, SpellRequest*, int* caster, int* target, int, const int* cell,
+	const int* cell2, int, int);
+static const CanCastFn can_cast = (CanCastFn)0x00982010;
+typedef void(__thiscall* SpellContextCtorFn)(SpellContext*, SpellRequest*, int* caster, int* target, int* cell,
+	const int* cell2, float multiplier);
+static const SpellContextCtorFn spell_context_ctor = (SpellContextCtorFn)0x004E6570;
+typedef void(__thiscall* SpellContextDtorFn)(SpellContext*);
+static const SpellContextDtorFn spell_context_dtor = (SpellContextDtorFn)0x00988C10;
+// Returns the time the cast ends at
+typedef int(__fastcall* CastSpellFn)(SpellContext*, int time, int, int, int);
+static const CastSpellFn cast_spell = (CastSpellFn)0x0097D7B0;
+typedef void(__thiscall* ReleaseRequestFn)(SpellRequest*);
+static const ReleaseRequestFn release_request = (ReleaseRequestFn)0x0041A3C0;
+
+// --- shots and hits, as the Elven Volley (0x00BC0CB0) ---
+
+struct UnitList { ICombatUnit** begin; ICombatUnit** end; ICombatUnit** capacity; };
+// Every listed unit attacks the target. kind = spell shown as the source (0 = a plain attack). Returns the end time.
+typedef int(__fastcall* AttackTargetFn)(int time, UnitList* attackers, int* target, int, int ranged, int kind, int x,
+	int y);
+static const AttackTargetFn attack_target = (AttackTargetFn)0x00A68740;
+
+// thiscall-like: ecx = ability, edx = unit; returns the time it ends at
+typedef int(__fastcall* UseAbilityFn)(int spell, int* unit, int, int* cell, int time, int* context,
+	SpellRequest* result);
+static const UseAbilityFn use_ability_func = (UseAbilityFn)0x00984A00;
+
+// --- commands run directly ---
+
+typedef void(__thiscall* AddCreatureCommandCtorFn)(void*, ICombatArmy**, int*, int*, int*, EngineString*, bool*, bool*);
+static const AddCreatureCommandCtorFn add_creature_command_ctor = (AddCreatureCommandCtorFn)0x0056F690;
+typedef void(__thiscall* RemoveUnitCommandCtorFn)(void*, ICombatUnit**);
+static const RemoveUnitCommandCtorFn remove_unit_command_ctor = (RemoveUnitCommandCtorFn)0x004DD780;
+typedef void(__thiscall* StringCtorFn)(EngineString*, const char*);
+static const StringCtorFn engine_string_ctor = (StringCtorFn)0x00401AB0;
+typedef void(__thiscall* AnimationCommandCtorFn)(void*, ICombatUnit**, int*, EngineString*, bool*);
+static const AnimationCommandCtorFn animation_command_ctor = (AnimationCommandCtorFn)0x0056F630;
+static const int animation_one_shot = 3;   // the Lua ONESHOT
+
+typedef ICombatUnit*(__thiscall* CurrentUnitFn)(int*, int);
+
+static int summon_count;   // for the script names of add_stack_at_side
+
+int Battle::start() const {
+	int animation = combat->animation_end();
+	return animation > time ? animation : time;
+}
+
+int Battle::random(int range) const {
+	return range > 1 ? combat->random_generator()->random(range) : 0;
+}
+
+static void ends_at(Battle& battle, int time) {
+	if (time > battle.time) battle.time = time;
+}
+
+bool cast_free(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target) {
+	SpellRequest request = { nullptr, spell, nullptr, nullptr, nullptr };
+	if (!can_cast(0, &request, (int*)caster, (int*)target, 0, no_cell, no_cell, 0, 0)) {
+		release_request(&request);
+		return false;
+	}
+	int cell[4] = { no_cell[0], no_cell[1] };
+	if (target) target->position(cell);
+	SpellContext context;
+	spell_context_ctor(&context, &request, (int*)caster, (int*)target, cell, no_cell, 1.0f);
+	release_request(&request);
+	ends_at(battle, cast_spell(&context, battle.start(), 0, 0, 0));
+	spell_context_dtor(&context);
+	return true;
+}
+
+static void attack(Battle& battle, ICombatUnit* attacker, ICombatUnit* target, bool ranged) {
+	ICombatUnit* list[1] = { attacker };
+	UnitList attackers = { list, list + 1, list + 1 };
+	int cell[4] = { 0 };
+	target->position(cell);
+	ends_at(battle, attack_target(battle.start(), &attackers, (int*)target, 0, ranged, 0, cell[0], cell[1]));
+}
+
+void shoot(Battle& battle, ICombatUnit* shooter, ICombatUnit* target) {
+	attack(battle, shooter, target, true);
+}
+
+void strike(Battle& battle, ICombatUnit* attacker, ICombatUnit* target) {
+	attack(battle, attacker, target, false);
+}
+
+void use_ability(Battle& battle, ICombatUnit* unit, int spell) {
+	int cell[4] = { 0 };
+	unit->position(cell);
+	float atb = unit->atb();
+	SpellRequest result = { nullptr, 0, nullptr, nullptr, nullptr };
+	ends_at(battle, use_ability_func(spell, (int*)unit, 0, cell, battle.start(), nullptr, &result));
+	release_request(&result);
+	unit->set_atb(atb);
+}
+
+ICombatUnit* add_stack(Battle& battle, ICombatArmy* army, int type, int count, int x, int y, const std::string& name,
+	bool summoned) {
+	void* memory = (void*)engine_alloc(0x30);
+	if (!memory) return nullptr;
+	std::vector<ICombatUnit*> before;
+	{
+		SideUnits units(army);
+		for (int i = 0; i < units.size(); i++) before.push_back(units[i]);
+	}
+	EngineString script_name = engine_view(name);
+	int position[2] = { x, y };
+	bool flag = summoned;                   // the Lua passes 1 to SummonCreature and nil (false) to AddCreature
+	add_creature_command_ctor(memory, &army, &type, &count, position, &script_name, &flag, &summoned);
+	ICombatCommand* command = (ICombatCommand*)memory;
+	command->execute();
+	command->destroy();
+
+	SideUnits units(army);
+	for (int i = 0; i < units.size(); i++) {
+		ICombatUnit* unit = units[i];
+		if (!unit || !is_creature(unit) || unit->is_dead() || creature_type(unit) != type) continue;
+		bool known = false;
+		for (ICombatUnit* old : before) known = known || old == unit;
+		if (!known) return unit;
+	}
+	writeLog(ERRROR, "CombatRoutines: no room for " + std::to_string(count) + " of creature " + std::to_string(type));
+	return nullptr;
+}
+
+ICombatUnit* add_stack_at_side(Battle& battle, int side, int type, int count, int offset, bool summoned) {
+	std::string name = "side-" + std::to_string(side) + "_creature-" + std::to_string(type) + "_dll"
+		+ std::to_string(++summon_count);
+	int x = side == 0 ? first_column + offset : last_column - offset;
+	writeLog(INFO, "CombatRoutines: " + std::string(summoned ? "summon " : "add ") + std::to_string(count)
+		+ " of creature " + std::to_string(type) + " for side " + std::to_string(side));
+	return add_stack(battle, battle.combat->army(side), type, count, x, -1, name, summoned);
+}
+
+void remove_unit(ICombatUnit* unit) {
+	void* memory = (void*)engine_alloc(0x10);
+	if (!memory) return;
+	remove_unit_command_ctor(memory, &unit);
+	ICombatCommand* command = (ICombatCommand*)memory;
+	command->execute();
+	command->destroy();
+}
+
+void play_animation(ICombatUnit* unit, const char* name) {
+	void* memory = (void*)engine_alloc(0x24);
+	if (!memory) return;
+	EngineString animation;
+	engine_string_ctor(&animation, name);
+	int action = animation_one_shot;
+	bool flag = true;                       // as lua_playAnimation
+	animation_command_ctor(memory, &unit, &action, &animation, &flag);
+	engine_free((void*)animation.begin);
+	ICombatCommand* command = (ICombatCommand*)memory;
+	command->execute();
+	command->destroy();
+}
+
+std::string unit_name(ICombat* combat, ICombatUnit* unit) {
+	ICombatUnitNames* names = combat->unit_names();
+	char** name = names ? names->name((int*)unit) : nullptr;
+	return name && name[0] ? std::string(name[0], name[1]) : std::string();
+}
+
+typedef int*(__thiscall* GetDataFn)(int*);
+
+int war_machine_type(ICombatUnit* unit) {
+	int* machine = unit->war_machine();
+	if (!machine || engine_object_released(machine)) return 0;
+	int* data = ((GetDataFn)(*(int**)machine)[0])(machine);
+	return data ? data[0x1C / 4] : 0;
+}
+
+bool is_creature(ICombatUnit* unit) {
+	return unit->combat_stack() && !war_machine_type(unit);
+}
+
+int creature_type(ICombatUnit* unit) {
+	return ((ICombatStack*)unit->combat_stack())->creature()->type_id;
+}
+
+int creature_family(ICombatUnit* unit) {
+	return ((ICombatStack*)unit->combat_stack())->creature()->base_type_id();
+}
+
+std::vector<ICombatUnit*> creature_stacks(ICombatArmy* army) {
+	std::vector<ICombatUnit*> stacks;
+	SideUnits units(army);
+	for (int i = 0; i < units.size(); i++) {
+		ICombatUnit* unit = units[i];
+		if (unit && is_creature(unit) && !unit->is_dead()) stacks.push_back(unit);
+	}
+	return stacks;
+}
+
+ICombatUnit* side_ballista(ICombatArmy* army) {
+	SideUnits units(army);
+	for (int i = 0; i < units.size(); i++) {
+		ICombatUnit* unit = units[i];
+		if (unit && war_machine_type(unit) == WAR_MACHINE_BALLISTA) return unit;
+	}
+	return nullptr;
+}
+
+int side_of(ICombat* combat, ICombatArmy* army) {
+	return army == combat->army(0) ? 0 : 1;
+}
+
+bool is_hero_named(IHero* hero, const char* name) {
+	const char** script_name = hero->script_name();
+	return script_name && script_name[0] && std::string(script_name[0], script_name[1]) == name;
+}
+
+typedef void(__thiscall* ArmyUnitsFn)(ICombatArmy*, int*);
+
+SideUnits::SideUnits(ICombatArmy* side) : list{ 0, 0, 0 } {
+	if (side) ((ArmyUnitsFn)(*(int**)side)[0x64 / 4])(side, list);
+}
+
+SideUnits::~SideUnits() {
+	if (list[0]) engine_free((void*)list[0]);
+}
+
+ICombatUnit* SideUnits::operator[](int index) const {
+	char* object = ((char**)list[0])[index];
+	if (!object || !*(int*)(object + 4)) return nullptr;
+	return (ICombatUnit*)(object + 4 + *(int*)(*(int*)(object + 4) + 8));
+}

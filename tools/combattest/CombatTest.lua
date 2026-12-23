@@ -15,7 +15,10 @@
 --   levels        number of level ups (optional)
 --   stats         { {STAT_*, amount}, ... }    stat changes (optional)
 
-TEST_SCENARIO = "imbue"
+TEST_SCENARIO = "haven"
+-- A hero brought next to the first one and used instead, "" = the player's own hero (script names: Christian, Maeve,
+-- Orrin (Dougal), Laszlo, Sarge (Klaus), Axel (Freyda), GodricMP, RedHeavenHero06 (Gabrielle))
+TEST_HERO = "Christian"
 TEST_RESTART = not nil        -- start the scenario again after each battle
 TEST_RESTART_DELAY = 25       -- adventure map steps (about 0.2 s each)
 
@@ -126,6 +129,14 @@ function TestScenarios()
 		skills = { SKILL_COURAGE, PERK_GUARDIAN_ANGEL },
 		enemy = { {CREATURE_SKELETON, 100}, {CREATURE_WALKING_DEAD, 40} },
 	},
+	-- Haven hero specializations, H5.log "HeroRoutines: ...": set TEST_HERO, the army has a stack for each of them
+	haven = {
+		army = { {CREATURE_PEASANT, 100}, {CREATURE_ARCHER, 40}, {CREATURE_FOOTMAN, 30}, {CREATURE_GRIFFIN, 15},
+			{CREATURE_CAVALIER, 6} },
+		war_machines = { WAR_MACHINE_BALLISTA },
+		levels = 10,
+		enemy = { {CREATURE_SKELETON, 150}, {CREATURE_WALKING_DEAD, 80}, {CREATURE_GOBLIN, 100} },
+	},
 }
 end
 
@@ -140,6 +151,21 @@ function TestFindHero()
 		end
 	end
 	return nil
+end
+
+-- TEST_HERO on the map, deployed next to the given hero the first time; that hero when it cannot be
+function TestDeployHero(hero)
+	if not TEST_HERO or TEST_HERO == "" then return hero end
+	local x, y, z = GetObjectPosition(hero)
+	for i,offset in { {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {2, 0}, {-2, 0} } do
+		if IsHeroAlive(TEST_HERO) then return TEST_HERO end
+		-- in its own thread: a refused deployment stops the thread that asks
+		startThread(DeployReserveHero, TEST_HERO, x + offset[1], y + offset[2], z)
+		sleep(10)
+	end
+	if IsHeroAlive(TEST_HERO) then return TEST_HERO end
+	TestLog("cannot deploy "..TEST_HERO..", using "..hero)
+	return hero
 end
 
 function TestSetupHero(hero, sc)
@@ -227,6 +253,7 @@ function TestRun()
 	if not sc then TestLog("unknown scenario "..TEST_SCENARIO) return end
 	local hero = TestFindHero()
 	if not hero then TestLog("no hero found for a human player") return end
+	hero = TestDeployHero(hero)
 	TestLog("scenario "..TEST_SCENARIO.." with hero "..hero)
 	TestSetupHero(hero, sc)
 	TestStartBattle(hero, sc)
