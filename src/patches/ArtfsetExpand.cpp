@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "types/Artifacts.h"
 #include "Artfset.h"
-#include "ArtifactRoutines.h"
+#include "events/Dispatch.h"
 
 // Increase number of artifact sets to ARTIFACT_SET_MAX (40)
 // The hero keeps one equipped-piece count per set in a vector (IHero [this+0x264], CHero +0x280), created with
@@ -11,7 +11,7 @@
 
 // Set effects applied when the hero's equipment changes (Artfset.h): func_CheckArtifactPassiveEffects (0x00B5A410)
 // runs after every equip / unequip, once func_UpdateArtifactSetCounts has rebuilt the set counts, and ends with the spellbook
-// refresh. The set effects run just before that refresh, and so does the spell of Sentinel's Blade (ArtifactRoutines.cpp).
+// refresh. The set effects run just before that refresh, and so does events::on_equip (the spell of Sentinel's Blade).
 
 void ArtifactSetCountFork();
 void ArtfsetEquipFork();
@@ -41,7 +41,7 @@ static void __fastcall artfset_equip_effects(char* chero) {
 	IHero* hero = (IHero*)(chero + 0x1C);
 	artfset_sylvan_teach_spells(hero);
 	artfset_dungeon_teach_spells(hero);
-	artifact_teach_spells(hero);
+	events::fire_equip(hero);
 }
 
 // Replaces the call to the spellbook refresh (__fastcall, ecx = CHero): set effects, then the refresh itself

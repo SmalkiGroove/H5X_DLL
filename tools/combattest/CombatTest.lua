@@ -42,7 +42,7 @@ function TestScenarios()
 		war_machines = { WAR_MACHINE_BALLISTA },
 		enemy = { {CREATURE_SKELETON, 80}, {CREATURE_WALKING_DEAD, 40}, {CREATURE_GOBLIN, 60} },
 	},
-	-- Artifact routines: small enemy stacks die fast, H5.log "ArtifactRoutines: ..."
+	-- Artifact effects: small enemy stacks die fast, H5.log "MoonCharm: ...", "SentinelsBlade: ..."
 	-- Genji 4: each enemy stack killed gives the hero +50 mana and the next turn
 	genji = {
 		army = { {CREATURE_MARKSMAN, 30} },
@@ -105,7 +105,7 @@ function TestScenarios()
 		stats = { {STAT_KNOWLEDGE, 10}, {STAT_SPELL_POWER, 10} },
 		enemy = { {CREATURE_GOBLIN, 3}, {CREATURE_SKELETON, 3}, {CREATURE_WALKING_DEAD, 3}, {CREATURE_SKELETON, 150} },
 	},
-	-- Skill routines, H5.log "SkillRoutines: ...". Shatter Magic, Houndmasters, Rush and Elemental Balance: the
+	-- Skill effects, H5.log "GuardianAngel: ...", "CombatActions: ...". Shatter Magic, Houndmasters, Rush and Elemental Balance: the
 	-- enemy elementals are matched, the elementals and druids lose mana. Check the "skill" lines of the game console
 	-- for a skill the hero's class could not take.
 	skills = {
@@ -129,7 +129,7 @@ function TestScenarios()
 		skills = { SKILL_COURAGE, PERK_GUARDIAN_ANGEL },
 		enemy = { {CREATURE_SKELETON, 100}, {CREATURE_WALKING_DEAD, 40} },
 	},
-	-- Haven hero specializations, H5.log "HeroRoutines: ...": set TEST_HERO, the army has a stack for each of them
+	-- Haven hero specializations, H5.log lines start with the hero ("Vittorio: ..."): set TEST_HERO, the army has a stack for each of them
 	haven = {
 		army = { {CREATURE_PEASANT, 100}, {CREATURE_ARCHER, 40}, {CREATURE_FOOTMAN, 30}, {CREATURE_GRIFFIN, 15},
 			{CREATURE_CAVALIER, 6} },

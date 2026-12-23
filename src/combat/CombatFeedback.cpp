@@ -1,10 +1,10 @@
 #include "pch.h"
-#include "CombatFeedback.h"
-#include "LuaScript.h"
+#include "combat/CombatFeedback.h"
+#include "patches/LuaScript.h"
 #include <vector>
 
-// Visuals and combat log lines of the native combat routines (CombatFeedback.h).
-// The routines run inside the combat simulation, which has no screen: the flying signs and the log lines are queued, and
+// Visuals and combat log lines of the combat effects (CombatFeedback.h).
+// The effects run inside the combat simulation, which has no screen: the flying signs and the log lines are queued, and
 // the patch adds them from the arena screen update FUN_0054AD10, after the loop over the new combat events. A sign also
 // waits for the screen to be idle again, the same test as the screen's own before it goes on (0x0054B478).
 
@@ -124,7 +124,7 @@ static std::wstring file_text(const char* path) {
 	EngineWString* content = load_text(&file);
 	engine_free(file.begin);
 	if (!content || content->begin == content->end) {
-		writeLog(ERRROR, "CombatRoutines: no text " + std::string(path));
+		writeLog(ERRROR, "CombatFeedback: no text " + std::string(path));
 		return std::wstring();
 	}
 	return std::wstring(content->begin, content->end);
@@ -184,7 +184,7 @@ static void show_flying_sign(IArena* arena, ICombatUnit* unit, const char* path,
 	view->show_flying_sign((int*)&sign, unit->position_ptr(), delay, sign_duration);
 }
 
-static void __fastcall screen_update(char* manager) {
+void __fastcall combat_screen_update(char* manager) {
 	if (pending_lines.empty() && pending_signs.empty()) return;
 	IArena* arena = (IArena*)(manager + manager_arena);
 	if (*(int*)arena != Arena_vtable_addr) return;
@@ -214,24 +214,8 @@ static void __fastcall screen_update(char* manager) {
 	}
 }
 
-void ScreenFeedbackFork();
-int ScreenFeedback_fork = 0x0054B43E;     // FUN_0054AD10, after the event loop: mov edi,[esp+44h] / mov edx,[esp+48h]
-int ScreenFeedback_return = 0x0054B446;
-
-void CombatFeedback_init(pugi::xml_document& doc) {
-	assembly_patches.push_back({ PATCH_HOOK, ScreenFeedback_fork, 8, ScreenFeedbackFork, 0, 0, 0 });
-}
-
-// esi = FUN_0054AD10's this, the manager is at esi - 0x564
-__declspec(naked) void ScreenFeedbackFork() {
-	__asm
-	{
-		pushad
-		lea ecx, [esi - 0x564]
-		call screen_update
-		popad
-		mov edi, dword ptr [esp + 0x44]
-		mov edx, dword ptr [esp + 0x48]
-		jmp [ScreenFeedback_return]
-	}
+ICombatUnit* summon_stack(Battle& battle, const HeroSide& own, int type, int count, int offset, const TriggerLog& log) {
+	ICombatUnit* stack = add_stack_at_side(battle, own.side, type, count, offset, true);
+	if (stack) combat_log(battle, log, own.hero_unit, stack, stack->count());
+	return stack;
 }

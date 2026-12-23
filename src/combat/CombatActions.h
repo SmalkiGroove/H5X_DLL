@@ -4,11 +4,11 @@
 #include <string>
 #include <vector>
 
-// What the native combat routines read and do. They run inside the engine's combat simulation (CombatEvents.cpp), which
+// What the combat effects read and do. They run inside the engine's combat simulation (events/CombatHooks.cpp), which
 // every machine executes, so they act on the units directly: no script command is posted, and random picks use the
 // combat's own generator (ICombat::random_generator), like the game's random combat effects.
 
-// The moment a routine acts at. Each action starts once the animations before it are over and moves time to its end.
+// The moment an effect acts at. Each action starts once the animations before it are over and moves time to its end.
 struct Battle {
 	ICombat* combat;
 	int time;
@@ -18,6 +18,18 @@ struct Battle {
 	// A random number in [0, range)
 	int random(int range) const;
 };
+
+// A side of the combat that has a hero
+struct HeroSide {
+	int side;                  // 0 attacker, 1 defender
+	ICombatArmy* army;
+	IHero* hero;
+	ICombatUnit* hero_unit;    // the hero on the battlefield
+};
+// false when the side has no hero
+bool hero_side(ICombat* combat, int side, HeroSide& own);
+
+const float atb_full = 1.0f;
 
 // --- actions ---
 
@@ -39,6 +51,9 @@ ICombatUnit* add_stack_at_side(Battle& battle, int side, int type, int count, in
 void remove_unit(ICombatUnit* unit);
 // The unit plays one of its animations once ("happy"...).
 void play_animation(ICombatUnit* unit, const char* name);
+// The game's Guardian Angel effect of the army on this stack, from this time; returns when it ends
+// (events/FinishCheckHooks.cpp).
+int play_guardian_angel(ICombatArmy* army, ICombatUnit* target, int time);
 
 // --- queries ---
 
@@ -52,8 +67,11 @@ bool is_creature(ICombatUnit* unit);
 int creature_type(ICombatUnit* unit);
 // The base creature of the stack: CREATURE_ARCHER for Archers, Marksmen and Longbowmen.
 int creature_family(ICombatUnit* unit);
-// The living creature stacks of the side.
+// The living creature stacks of the side, all of them or those of a base creature.
 std::vector<ICombatUnit*> creature_stacks(ICombatArmy* army);
+std::vector<ICombatUnit*> creature_stacks(ICombatArmy* army, int family);
+// The hero is a Knight or a Saint: tells apart the specializations that other factions share.
+bool is_haven(IHero* hero);
 // The ballista of the side, nullptr without one.
 ICombatUnit* side_ballista(ICombatArmy* army);
 // 0 attacker, 1 defender

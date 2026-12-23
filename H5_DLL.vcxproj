@@ -215,13 +215,22 @@
     <ClCompile Include="src\patches\ColdDeath.cpp" />
     <ClCompile Include="src\patches\ModStartingRage.cpp" />
     <ClCompile Include="src\patches\ModStartingEffects.cpp" />
-    <ClCompile Include="src\patches\AbilityRoutines.cpp" />
-    <ClCompile Include="src\patches\ArtifactRoutines.cpp" />
-    <ClCompile Include="src\patches\CombatActions.cpp" />
-    <ClCompile Include="src\patches\CombatEvents.cpp" />
-    <ClCompile Include="src\patches\CombatFeedback.cpp" />
-    <ClCompile Include="src\patches\SkillRoutines.cpp" />
-    <ClCompile Include="src\patches\HeroRoutinesHaven.cpp" />
+    <ClCompile Include="src\combat\CombatActions.cpp" />
+    <ClCompile Include="src\combat\CombatFeedback.cpp" />
+    <ClCompile Include="src\events\*.cpp" />
+    <!-- One file per hero, artifact, skill and ability: a new file is compiled without being listed -->
+    <ClCompile Include="src\heroes\**\*.cpp">
+      <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="src\artifacts\**\*.cpp">
+      <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="src\skills\**\*.cpp">
+      <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="src\abilities\**\*.cpp">
+      <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
     <ClCompile Include="src\patches\DragonArtifactsTweaks.cpp" />
     <ClCompile Include="src\patches\Dragonsbane.cpp" />
     <ClCompile Include="src\patches\SecretsOfDestruct.cpp" />

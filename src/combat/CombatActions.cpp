@@ -1,8 +1,9 @@
 #include "pch.h"
-#include "CombatActions.h"
-#include "LuaScript.h"
+#include "types/HeroClasses.h"
+#include "combat/CombatActions.h"
+#include "patches/LuaScript.h"
 
-// The actions and queries of the native combat routines (CombatActions.h). No patch: the actions call the functions the
+// The actions and queries of the combat effects (CombatActions.h). No patch: the actions call the functions the
 // game itself uses for the same thing.
 
 // Summon columns: the offset from the hero's end of the battlefield (the Lua SummonCreatureSideOffset)
@@ -148,7 +149,7 @@ ICombatUnit* add_stack(Battle& battle, ICombatArmy* army, int type, int count, i
 		for (ICombatUnit* old : before) known = known || old == unit;
 		if (!known) return unit;
 	}
-	writeLog(ERRROR, "CombatRoutines: no room for " + std::to_string(count) + " of creature " + std::to_string(type));
+	writeLog(ERRROR, "CombatActions: no room for " + std::to_string(count) + " of creature " + std::to_string(type));
 	return nullptr;
 }
 
@@ -156,7 +157,7 @@ ICombatUnit* add_stack_at_side(Battle& battle, int side, int type, int count, in
 	std::string name = "side-" + std::to_string(side) + "_creature-" + std::to_string(type) + "_dll"
 		+ std::to_string(++summon_count);
 	int x = side == 0 ? first_column + offset : last_column - offset;
-	writeLog(INFO, "CombatRoutines: " + std::string(summoned ? "summon " : "add ") + std::to_string(count)
+	writeLog(INFO, "CombatActions: " + std::string(summoned ? "summon " : "add ") + std::to_string(count)
 		+ " of creature " + std::to_string(type) + " for side " + std::to_string(side));
 	return add_stack(battle, battle.combat->army(side), type, count, x, -1, name, summoned);
 }
@@ -253,4 +254,24 @@ ICombatUnit* SideUnits::operator[](int index) const {
 	char* object = ((char**)list[0])[index];
 	if (!object || !*(int*)(object + 4)) return nullptr;
 	return (ICombatUnit*)(object + 4 + *(int*)(*(int*)(object + 4) + 8));
+}
+
+std::vector<ICombatUnit*> creature_stacks(ICombatArmy* army, int family) {
+	std::vector<ICombatUnit*> stacks;
+	for (ICombatUnit* unit : creature_stacks(army)) {
+		if (creature_family(unit) == family) stacks.push_back(unit);
+	}
+	return stacks;
+}
+
+bool is_haven(IHero* hero) {
+	int hero_class = hero->hero_class();
+	return hero_class == HERO_CLASS_HAVEN_MIGHT || hero_class == HERO_CLASS_HAVEN_MAGIC;
+}
+
+bool hero_side(ICombat* combat, int side, HeroSide& own) {
+	ICombatArmy* army = combat->army(side);
+	if (!army) return false;
+	own = { side, army, side_hero(army), side_hero_unit(army) };
+	return own.hero && own.hero_unit;
 }

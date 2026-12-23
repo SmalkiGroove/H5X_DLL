@@ -14,7 +14,7 @@ spells, native `AbilityRoutines` …) without playing the adventure map.
    the script takes the first hero of the first human player.
 3. About 10 s after the map opens the battle starts. When it ends, the scenario restarts after a short pause
    (`TEST_RESTART`). Do not retreat: the hero would leave the map.
-4. Read `bin\H5.log` (DLL patches, `BallistaCommander: ...`, `ArtifactRoutines: ...`) and the game console / `Documents\...\Logs` for
+4. Read `bin\H5.log` (DLL patches, `Effects: ... files registered`, `BallistaCommander: ...`, `CombatActions: ...`) and the game console / `Documents\...\Logs` for
    `[CombatTest]` lines.
 
 ## Scenarios

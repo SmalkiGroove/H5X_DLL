@@ -1,11 +1,11 @@
 #include "pch.h"
-#include "CombatRoutines.h"
-#include "LuaScript.h"
+#include "events/Dispatch.h"
+#include "patches/LuaScript.h"
 #include <vector>
 
-// The moments of a combat the native routines act at (CombatRoutines.h). All are inside the engine's combat
-// simulation (NWorld::CCombat), which every machine executes, so the routines change the battle directly and the
-// machines stay in step.
+// The moments of a combat the events of Events.h come from. All are inside the engine's combat simulation
+// (NWorld::CCombat), which every machine executes, so the effects change the battle directly and the machines stay in
+// step.
 // - Combat start: the world's turn advance FUN_00AF5930 has just run the game's own start effects (FUN_00AF2310), once
 //   per combat, after the tactics phase.
 // - Between two actions: the start of the same function, run once the previous action is over and before the end of
@@ -32,7 +32,7 @@ int DiveTakeOff_return = 0x0098547C;
 int DiveTakeOff_stay = 0x0098552D;       // the diver stays in the air
 int DiveTakeOff_land = 0x009854C9;       // the diver lands now
 
-void CombatEvents_init(pugi::xml_document& doc) {
+void CombatHooks_init(pugi::xml_document& doc) {
 	assembly_patches.push_back({ PATCH_HOOK, CombatStart_fork, 10, CombatStartFork, 0, 0, 0 });
 	assembly_patches.push_back({ PATCH_CALL, BetweenActions_fork, 5, BetweenActionsFork, 0, 0, 0 });
 	assembly_patches.push_back({ PATCH_CALL, NextUnit_fork, 5, NextUnitFork, 0, 0, 0 });
@@ -43,39 +43,29 @@ void CombatEvents_init(pugi::xml_document& doc) {
 typedef ICombatUnit*(__thiscall* CurrentUnitFn)(ICombat*, int);
 static const CurrentUnitFn current_unit = (CurrentUnitFn)0x00AF26F0;
 
-static const int max_turns_skipped = 4;   // units a turn routine can pass the turn over in a row
+static const int max_turns_skipped = 4;   // units a turn effect can pass the turn over in a row
 
 // State of the current combat
 static ICombat* running = nullptr;
-static std::map<std::string, int> starting_army[2];   // per side: 0 attacker, 1 defender
-static ICombatUnit* turn_handled = nullptr;          // its turn routines ran, until it spends the turn
+static ICombatUnit* turn_handled = nullptr;          // its turn started, until it spends the turn
 struct Death {
 	ICombat* combat;
 	ICombatUnit* unit;
 };
 static std::vector<Death> deaths;                    // of the action being played
 
-std::map<std::string, int>& combat_starting_army(int side) {
-	return starting_army[side];
-}
-
 static int __stdcall combat_start(ICombat* combat, int time) {
 	running = combat;
 	turn_handled = nullptr;
 	deaths.clear();
 	for (int side = 0; side < 2; side++) {
-		starting_army[side].clear();
+		std::map<std::string, int>& army = combat_starting_army(side);
+		army.clear();
 		if (!combat->army(side)) continue;
-		for (ICombatUnit* unit : creature_stacks(combat->army(side))) {
-			starting_army[side][unit_name(combat, unit)] = unit->count();
-		}
+		for (ICombatUnit* unit : creature_stacks(combat->army(side))) army[unit_name(combat, unit)] = unit->count();
 	}
 	Battle battle = { combat, time };
-	ability_combat_start(battle);
-	skill_combat_start(battle);
-	haven_combat_start(battle);
-	artifact_combat_start(battle);
-	skill_summons(battle);
+	events::fire_combat_start(battle);
 	return battle.time;
 }
 
@@ -93,28 +83,21 @@ static int __stdcall between_actions(ICombat* combat, int time) {
 	fallen.swap(deaths);
 	for (const Death& death : fallen) {
 		if (death.combat != combat || engine_object_released((int*)death.unit) || death.unit->spawn()) continue;
-		artifact_death(battle, death.unit);
+		events::fire_stack_death(battle, death.unit);
 	}
-	artifact_between_actions(battle);
-	if (spent) haven_turn_end(battle, spent);
+	events::fire_between_actions(battle);
+	if (spent) events::fire_turn_end(battle, spent);
 	return battle.time;
 }
 
-static void turn_start(Battle& battle, ICombatUnit* unit) {
-	ability_turn(battle, unit);
-	artifact_turn(battle, unit);
-	skill_turn(battle, unit);
-	haven_turn(battle, unit);
-}
-
-// A turn routine may give the control to another unit (Ballista Commander): that one's turn starts then.
+// A turn effect may give the control to another unit (Ballista Commander): that one's turn starts then.
 static ICombatUnit* __stdcall next_unit(ICombat* combat, int* time) {
 	ICombatUnit* unit = current_unit(combat, 0);
 	if (combat != running) return unit;
 	Battle battle = { combat, *time };
 	for (int i = 0; i < max_turns_skipped && unit && unit != turn_handled; i++) {
 		turn_handled = unit;
-		turn_start(battle, unit);
+		events::fire_turn(battle, unit);
 		unit = current_unit(combat, 0);
 	}
 	*time = battle.time;
@@ -132,7 +115,9 @@ static void __fastcall unit_death(char* object) {
 
 static int __stdcall dive_take_off(ICombatUnit* diver) {
 	ICombat* combat = (ICombat*)diver->combat();
-	return combat && combat == running && haven_instant_dive(combat, diver);
+	if (!combat || combat != running) return false;
+	Battle battle = { combat, combat->animation_end() };
+	return events::fire_dive(battle, diver);
 }
 
 // esi = CCombat, ebp = time
