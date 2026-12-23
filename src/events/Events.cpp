@@ -1,6 +1,6 @@
 #include "pch.h"
 #include "events/Dispatch.h"
-#include <algorithm>
+#include "events/Handlers.h"
 
 // The registry of the effects and their dispatch (Events.h).
 
@@ -24,33 +24,19 @@ static std::vector<Clear>& clears() {
 	return list;
 }
 
-// Handlers sorted by order, then by file name: the same on every machine
-template <typename T> struct Handlers {
-	struct Entry { int order; const char* file; T handler; };
-	std::vector<Entry> list;
-
-	void add(int order, T handler) {
-		Entry entry = { order, registering, handler };
-		auto before = [](const Entry& a, const Entry& b) {
-			return a.order != b.order ? a.order < b.order : strcmp(a.file, b.file) < 0;
-		};
-		list.insert(std::upper_bound(list.begin(), list.end(), entry, before), entry);
-	}
-};
-
 // The two kinds of a moment share one list, so that their orders compare
 struct StartHandler { events::BattleHandler battle; events::HeroHandler hero; };
 struct TurnHandler { events::UnitHandler unit; events::HeroUnitHandler hero; };
 
-static Handlers<StartHandler> combat_starts;
-static Handlers<TurnHandler> turns;
-static Handlers<events::HeroUnitHandler> turn_ends;
-static Handlers<events::HeroUnitHandler> stack_deaths;
-static Handlers<events::HeroHandler> between_actions_handlers;
-static Handlers<events::DiveHandler> dives;
-static Handlers<events::EndCheckHandler> end_checks;
-static Handlers<events::UnitSetupHandler> unit_setups;
-static Handlers<events::EquipHandler> equips;
+static events::Handlers<StartHandler> combat_starts;
+static events::Handlers<TurnHandler> turns;
+static events::Handlers<events::HeroUnitHandler> turn_ends;
+static events::Handlers<events::HeroUnitHandler> stack_deaths;
+static events::Handlers<events::HeroHandler> between_actions_handlers;
+static events::Handlers<events::DiveHandler> dives;
+static events::Handlers<events::EndCheckHandler> end_checks;
+static events::Handlers<events::UnitSetupHandler> unit_setups;
+static events::Handlers<events::EquipHandler> equips;
 
 static std::map<std::string, int> starting_army[2];    // per side: 0 attacker, 1 defender
 
@@ -59,6 +45,10 @@ std::map<std::string, int>& combat_starting_army(int side) {
 }
 
 namespace events {
+	const char* registering_file() {
+		return registering;
+	}
+
 	Registration::Registration(const char* name, void (*effects)()) {
 		files().push_back({ name, effects });
 	}

@@ -1,6 +1,5 @@
 #include "pch.h"
 #include "types/Artifacts.h"
-#include "Artfset.h"
 #include "events/Dispatch.h"
 
 // Increase number of artifact sets to ARTIFACT_SET_MAX (40)
@@ -9,9 +8,9 @@
 // which also skips set IDs > 10. The getter (IHero vtable +0x328) is replaced by a bounds-checked version so a
 // vector still holding 10 entries (e.g. restored from an older save) reads 0 instead of past its end.
 
-// Set effects applied when the hero's equipment changes (Artfset.h): func_CheckArtifactPassiveEffects (0x00B5A410)
+// Set effects applied when the hero's equipment changes (events::on_equip): func_CheckArtifactPassiveEffects (0x00B5A410)
 // runs after every equip / unequip, once func_UpdateArtifactSetCounts has rebuilt the set counts, and ends with the spellbook
-// refresh. The set effects run just before that refresh, and so does events::on_equip (the spell of Sentinel's Blade).
+// refresh. events::on_equip runs just before that refresh (spells of the Sylvan and Dungeon sets, of Sentinel's Blade).
 
 void ArtifactSetCountFork();
 void ArtfsetEquipFork();
@@ -39,8 +38,6 @@ static int __fastcall artifact_set_count(int* hero, int set_id) {
 
 static void __fastcall artfset_equip_effects(char* chero) {
 	IHero* hero = (IHero*)(chero + 0x1C);
-	artfset_sylvan_teach_spells(hero);
-	artfset_dungeon_teach_spells(hero);
 	events::fire_equip(hero);
 }
 

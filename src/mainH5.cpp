@@ -39,24 +39,23 @@ void init_patches(pugi::xml_document& doc) {
     DocWindowSaveFix_init(doc);            // OK
     RmgGuardPoolFix_init(doc);             // OK
 
-    Health_init(doc);                      // OK
-    CreatureAttack_init(doc);              // OK
-    CreatureDefense_init(doc);             // OK
-    DamageOutput_init(doc);                // OK
-    Initiative_init(doc);                  // OK
-    Speed_init(doc);                       // OK
-    Morale_init(doc);                      // OK
-    Luck_init(doc);                        // OK
-    ElemProof_init(doc);                   // OK
-    SpellProof_init(doc);                  // OK
-    SpellPenetration_init(doc);            // OK
+    HealthHooks_init(doc);                 // OK
+    AttackDefenseHooks_init(doc);          // OK
+    DamageHooks_init(doc);                 //
+    InitiativeHooks_init(doc);             // OK
+    SpeedHooks_init(doc);                  // OK
+    MoraleHooks_init(doc);                 // OK
+    LuckHooks_init(doc);                   // OK
+    ElementalResistanceHooks_init(doc);    //
+    SpellProofHooks_init(doc);             //
+    SpellPenetrationHooks_init(doc);       //
     MagicDisruption_init(doc);             // OK
-    SpellImmune_init(doc);                 // OK
-    ManaCost_init(doc);                    // OK
-	AtbReset_init(doc);                    // OK
-    EffectiveSpellpower_init(doc);         // OK
-    ElemDamage_init(doc);                  // OK
-	CreatureAbilities_init(doc);           // OK
+    SpellImmunityHooks_init(doc);          //
+    ManaCostHooks_init(doc);               //
+	CastAtbHooks_init(doc);                //
+    SpellpowerHooks_init(doc);             //
+    ElementalDamageHooks_init(doc);        //
+	AbilityHooks_init(doc);                //
 
     HeroMovement_init(doc);                // OK
     HeroAttackDamage_init(doc);            // OK
@@ -74,7 +73,7 @@ void init_patches(pugi::xml_document& doc) {
 	SpecBlackKnights_init(doc);            // OK
 
     AtbTweaks_init(doc);                   // OK
-    CasterCreatures_init(doc);             // OK
+    CasterHooks_init(doc);                 //
     BattleDiveTweak_init(doc);             // OK
     EnergyChannelTweak_init(doc);          // OK
     PawStrikeTweak_init(doc);              // OK
@@ -136,8 +135,8 @@ void init_patches(pugi::xml_document& doc) {
     DragonFlameTongue_init(doc);           // OK
     SpearOfTheFrostLord_init(doc);         // OK
     PhoenixFeatherCape_init(doc);          // OK
-	StartingRage_init(doc);                // OK
-    StartingEffects_init(doc);             // OK
+	StartingRageHooks_init(doc);           //
+    UnitSetupHooks_init(doc);              //
     Effects_init(doc);
     CombatHooks_init(doc);
     FinishCheckHooks_init(doc);

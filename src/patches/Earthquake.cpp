@@ -11,7 +11,7 @@
 // - walls and towers: unchanged, still from the <damage> table;
 // - creatures: spell damage from the <duration> table (Base + PerPower x spellpower of the caster's mastery) through the
 //   regular damage spell pipeline, like Magic Arrow or Armageddon: <Element> / <DamageIsElemental> (elemental damage,
-//   element immunities), magic immunity / resistance, spell proof, artifact immunities (ModSpellImmune.cpp) and the
+//   element immunities), magic immunity / resistance, spell proof, artifact immunities (events/SpellImmunityHooks.cpp) and the
 //   other spell damage modifiers. Creatures that take damage and survive still lose the perk's ATB;
 // - only the creatures allowed by <Target>: TARGET_HOSTILE enemies, TARGET_FRIEND allies, TARGET_NEUTRAL all;
 // - flying creatures (CombatUnit +0x190, so Plumed Boots too) are immune.

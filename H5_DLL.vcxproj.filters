@@ -96,10 +96,7 @@
     <ClInclude Include="src\types\Skills.h">
       <Filter>Header Files\Types</Filter>
     </ClInclude>
-    <ClInclude Include="src\patches\Artfset.h">
-      <Filter>Header Files\Patches</Filter>
-    </ClInclude>
-    <ClInclude Include="src\patches\ElementsVirtuoso.h">
+    <ClInclude Include="src\skills\ElementsVirtuoso.h">
       <Filter>Header Files\Patches</Filter>
     </ClInclude>
     <ClInclude Include="src\patches\LuaScript.h">
@@ -296,58 +293,16 @@
     <ClCompile Include="src/patches/HeroSpecOverheater.cpp">
       <Filter>Source Files\patches\Heroes</Filter>
     </ClCompile>
-    <ClCompile Include="src/patches/ModCasterCreatures.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
     <ClCompile Include="src/patches/HeroSpecStormcaller.cpp">
       <Filter>Source Files\patches\Heroes</Filter>
     </ClCompile>
     <ClCompile Include="src/patches/HeroSpecTemptress.cpp">
       <Filter>Source Files\patches\Heroes</Filter>
     </ClCompile>
-    <ClCompile Include="src/patches/ModAttack.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
-    <ClCompile Include="src/patches/ModDamageOutput.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
-    <ClCompile Include="src/patches/ModDefense.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
     <ClCompile Include="src\patches\PlumedBoots.cpp">
       <Filter>Source Files\patches\Functions</Filter>
     </ClCompile>
-    <ClCompile Include="src/patches/ModElementalDamages.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
-    <ClCompile Include="src/patches/ModElementalResistance.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
-    <ClCompile Include="src/patches/ModHealth.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
-    <ClCompile Include="src/patches/ModInitiative.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
-    <ClCompile Include="src/patches/ModLuck.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
     <ClCompile Include="src\patches\ModMagicDisruption.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
-    <ClCompile Include="src/patches/ModManaCost.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
-    <ClCompile Include="src/patches/ModMorale.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
-    <ClCompile Include="src/patches/ModSpeed.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
-    <ClCompile Include="src/patches/ModSpellImmune.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
-    <ClCompile Include="src/patches/ModSpellProof.cpp">
       <Filter>Source Files\patches\Functions</Filter>
     </ClCompile>
     <ClCompile Include="src/patches/Fortunate.cpp">
@@ -452,9 +407,6 @@
     <ClCompile Include="src\patches\HeroSpecBlackKnights.cpp">
       <Filter>Source Files\patches\Heroes</Filter>
     </ClCompile>
-    <ClCompile Include="src\patches\ModAbilities.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
     <ClCompile Include="src\patches\Exaltation.cpp">
       <Filter>Source Files\patches\Skills</Filter>
     </ClCompile>
@@ -503,17 +455,8 @@
     <ClCompile Include="src\patches\HeroAttackDamage.cpp">
       <Filter>Source Files\patches\Heroes</Filter>
     </ClCompile>
-    <ClCompile Include="src\patches\ModStartingRage.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
-    <ClCompile Include="src\patches\ModStartingEffects.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
     <ClCompile Include="src\patches\StaffOfTheSaint.cpp">
       <Filter>Source Files\patches\Artefacts</Filter>
-    </ClCompile>
-    <ClCompile Include="src\patches\ModSpellPenetration.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
     </ClCompile>
     <ClCompile Include="src\patches\BattleDive.cpp">
       <Filter>Source Files\patches\Combat</Filter>
@@ -551,49 +494,10 @@
     <ClCompile Include="src\patches\EarthPierce.cpp">
       <Filter>Source Files\patches\Spells</Filter>
     </ClCompile>
-    <ClCompile Include="src\patches\ModEffectiveSpellpower.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
-    <ClCompile Include="src\patches\ModAtbReset.cpp">
-      <Filter>Source Files\patches\Functions</Filter>
-    </ClCompile>
     <ClCompile Include="src\patches\PerceptionOfWeakness.cpp">
       <Filter>Source Files\patches\Skills</Filter>
     </ClCompile>
-    <ClCompile Include="src\patches\ElementsVirtuoso.cpp">
-      <Filter>Source Files\patches\Skills</Filter>
-    </ClCompile>
     <ClCompile Include="src\patches\ArtfsetHaven.cpp">
-      <Filter>Source Files\patches\Artefacts</Filter>
-    </ClCompile>
-    <ClCompile Include="src\patches\ArtfsetPreserve.cpp">
-      <Filter>Source Files\patches\Artefacts</Filter>
-    </ClCompile>
-    <ClCompile Include="src\patches\ArtfsetInferno.cpp">
-      <Filter>Source Files\patches\Artefacts</Filter>
-    </ClCompile>
-    <ClCompile Include="src\patches\ArtfsetDungeon.cpp">
-      <Filter>Source Files\patches\Artefacts</Filter>
-    </ClCompile>
-    <ClCompile Include="src\patches\ArtfsetDwarven.cpp">
-      <Filter>Source Files\patches\Artefacts</Filter>
-    </ClCompile>
-    <ClCompile Include="src\patches\ArtfsetFrost.cpp">
-      <Filter>Source Files\patches\Artefacts</Filter>
-    </ClCompile>
-    <ClCompile Include="src\patches\ArtfsetSpirit.cpp">
-      <Filter>Source Files\patches\Artefacts</Filter>
-    </ClCompile>
-    <ClCompile Include="src\patches\ArtfsetBandit.cpp">
-      <Filter>Source Files\patches\Artefacts</Filter>
-    </ClCompile>
-    <ClCompile Include="src\patches\ArtfsetOrcs.cpp">
-      <Filter>Source Files\patches\Artefacts</Filter>
-    </ClCompile>
-    <ClCompile Include="src\patches\ArtfsetNecro.cpp">
-      <Filter>Source Files\patches\Artefacts</Filter>
-    </ClCompile>
-    <ClCompile Include="src\patches\ArtfsetAcademy.cpp">
       <Filter>Source Files\patches\Artefacts</Filter>
     </ClCompile>
     <ClCompile Include="src\patches\ColdDeath.cpp">
@@ -640,9 +544,6 @@
     </ClCompile>
     <ClCompile Include="src\patches\CombatCamera.cpp">
       <Filter>Source Files\patches\Other</Filter>
-    </ClCompile>
-    <ClCompile Include="src\patches\Dragonsbane.cpp">
-      <Filter>Source Files\patches\Artefacts</Filter>
     </ClCompile>
     <ClCompile Include="src\patches\Unsettle.cpp">
       <Filter>Source Files\patches\Skills</Filter>

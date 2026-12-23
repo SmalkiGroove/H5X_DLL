@@ -10,7 +10,7 @@
 // (func_CombatCreature_GetInitiative) and Entangle is gone (func_CombatCreature_HasAbility). Adding the effect for
 // the whole combat is what the ability does, minus its cast animation.
 
-static const int combat_start_time = 10000;   // time of the combat start effects (same as ModStartingEffects.cpp)
+static const int combat_start_time = 10000;   // time of the combat start effects (as for the Frost freeze, sets/FrostSet.cpp)
 
 static const TriggerLog log_line = { "/Text/Game/Creatures/Creature_abilities/Rage_of_the_forest/name.txt",
 	L"{source} enraged from the start." };

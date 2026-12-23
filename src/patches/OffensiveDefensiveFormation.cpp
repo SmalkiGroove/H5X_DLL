@@ -1,9 +1,13 @@
 #include "pch.h"
-#include "Artfset.h"
+#include "events/Stats.h"
 
 // OFFENSIVE AND DEFENSIVE FORMATION APPLY TO ANY CREATURE (vanilla: Fortress creatures only)
-// The bonus counts once per source: the perk, and 4 pieces of the Dwarven set (ArtfsetDwarven.cpp); both = x2.
+// The bonus counts once per source: the perk, and 4 pieces of the Dwarven set (stats::formation_sources); both = x2.
 // Vanilla bonus: min(trunc(log10(adjacent creatures / stack count) * k), DefaultStats +0x6B0 +0x1C (attack) / +0x20 (defense)), >= 0.
+
+namespace stats {
+	StatEvent<HeroStat> formation_sources;
+}
 
 void OffensiveFormationCheckFork();
 void OffensiveFormationBonusFork();
@@ -39,7 +43,9 @@ void OffDefFormation_init(pugi::xml_document& doc) {
 static int formation_sources(int* hero_outer, int perk) {
 	ICombatHero* hero = combat_creature_detail::combat_hero_from_outer(hero_outer);
 	if (!hero) return 0;
-	return (hero->has_perk(perk) ? 1 : 0) + artfset_dwarven_formation(hero->hero());
+	HeroStat extra = { hero->hero(), 0 };
+	stats::formation_sources.apply(extra);
+	return (hero->has_perk(perk) ? 1 : 0) + extra.value;
 }
 
 static int __fastcall offensive_formation_sources(int* hero_outer) {

@@ -191,16 +191,6 @@
   <ItemGroup>
     <ClCompile Include="src/dllmain.cpp" />
     <ClCompile Include="src\patches\ArtfsetHaven.cpp" />
-    <ClCompile Include="src\patches\ArtfsetPreserve.cpp" />
-    <ClCompile Include="src\patches\ArtfsetInferno.cpp" />
-    <ClCompile Include="src\patches\ArtfsetDungeon.cpp" />
-    <ClCompile Include="src\patches\ArtfsetDwarven.cpp" />
-    <ClCompile Include="src\patches\ArtfsetFrost.cpp" />
-    <ClCompile Include="src\patches\ArtfsetSpirit.cpp" />
-    <ClCompile Include="src\patches\ArtfsetBandit.cpp" />
-    <ClCompile Include="src\patches\ArtfsetOrcs.cpp" />
-    <ClCompile Include="src\patches\ArtfsetNecro.cpp" />
-    <ClCompile Include="src\patches\ArtfsetAcademy.cpp" />
     <ClCompile Include="src\patches\ArtfsetExpand.cpp" />
     <ClCompile Include="src\patches\BarbarianCape.cpp" />
     <ClCompile Include="src\patches\PirateSmasher.cpp" />
@@ -213,8 +203,6 @@
     <ClCompile Include="src\patches\DragonFlameTongue.cpp" />
     <ClCompile Include="src\patches\ChainHitCount.cpp" />
     <ClCompile Include="src\patches\ColdDeath.cpp" />
-    <ClCompile Include="src\patches\ModStartingRage.cpp" />
-    <ClCompile Include="src\patches\ModStartingEffects.cpp" />
     <ClCompile Include="src\combat\CombatActions.cpp" />
     <ClCompile Include="src\combat\CombatFeedback.cpp" />
     <ClCompile Include="src\events\*.cpp" />
@@ -232,12 +220,10 @@
       <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
     </ClCompile>
     <ClCompile Include="src\patches\DragonArtifactsTweaks.cpp" />
-    <ClCompile Include="src\patches\Dragonsbane.cpp" />
     <ClCompile Include="src\patches\SecretsOfDestruct.cpp" />
     <ClCompile Include="src\patches\Unsettle.cpp" />
     <ClCompile Include="src\patches\ShockingBolts.cpp" />
     <ClCompile Include="src\patches\EarthPierce.cpp" />
-    <ClCompile Include="src\patches\ElementsVirtuoso.cpp" />
     <ClCompile Include="src\patches\EnergyChannel.cpp" />
     <ClCompile Include="src\patches\Exaltation.cpp" />
     <ClCompile Include="src\patches\FireBurn.cpp" />
@@ -260,10 +246,6 @@
     <ClCompile Include="src\patches\RmgTeams.cpp" />
     <ClCompile Include="src\patches\CombatCamera.cpp" />
     <ClCompile Include="src\patches\Magnetism.cpp" />
-    <ClCompile Include="src\patches\ModAbilities.cpp" />
-    <ClCompile Include="src\patches\ModAtbReset.cpp" />
-    <ClCompile Include="src\patches\ModEffectiveSpellpower.cpp" />
-    <ClCompile Include="src\patches\ModSpellPenetration.cpp" />
     <ClCompile Include="src\patches\PawStrike.cpp" />
     <ClCompile Include="src\patches\PendantOfMastery.cpp" />
     <ClCompile Include="src\patches\PerceptionOfWeakness.cpp" />
@@ -341,7 +323,6 @@
     <ClCompile Include="src/patches/HeroSpecLoneHunter.cpp" />
     <ClCompile Include="src/patches/HeroSpecMasterOfElements.cpp" />
     <ClCompile Include="src/patches/HeroSpecOverheater.cpp" />
-    <ClCompile Include="src/patches/ModCasterCreatures.cpp" />
     <ClCompile Include="src/patches/HeroSpecStormcaller.cpp" />
     <ClCompile Include="src/patches/HeroSpecCovenMistress.cpp" />
     <ClCompile Include="src/patches/HeroSpecTemptress.cpp" />
@@ -351,27 +332,14 @@
     <ClCompile Include="src/patches/LightningStun.cpp" />
     <ClCompile Include="src\patches\SkillEffectDisable.cpp" />
     <ClCompile Include="src/patches/MasterOfFireFix.cpp" />
-    <ClCompile Include="src/patches/ModAttack.cpp" />
-    <ClCompile Include="src/patches/ModDamageOutput.cpp" />
-    <ClCompile Include="src/patches/ModDefense.cpp" />
     <ClCompile Include="src\patches\PlumedBoots.cpp" />
-    <ClCompile Include="src/patches/ModElementalDamages.cpp" />
-    <ClCompile Include="src/patches/ModElementalResistance.cpp" />
-    <ClCompile Include="src/patches/ModHealth.cpp" />
-    <ClCompile Include="src/patches/ModInitiative.cpp" />
-    <ClCompile Include="src/patches/ModLuck.cpp" />
     <ClCompile Include="src\patches\ModMagicDisruption.cpp" />
-    <ClCompile Include="src/patches/ModManaCost.cpp" />
-    <ClCompile Include="src/patches/ModMorale.cpp" />
-    <ClCompile Include="src/patches/ModSpeed.cpp" />
-    <ClCompile Include="src/patches/ModSpellProof.cpp" />
     <ClCompile Include="src/patches/OffensiveDefensiveFormation.cpp" />
     <ClCompile Include="src/patches/Pariah.cpp" />
     <ClCompile Include="src/patches/RetaliationStrikeFix.cpp" />
     <ClCompile Include="src/patches/RuneOfTheDragonForm.cpp" />
     <ClCompile Include="src/patches/ShieldOfCristalIce.cpp" />
     <ClCompile Include="src/patches/SnareFix.cpp" />
-    <ClCompile Include="src/patches/ModSpellImmune.cpp" />
     <ClCompile Include="src/patches/StackSplit1.cpp" />
     <ClCompile Include="src/patches/TarotDeck.cpp" />
     <ClCompile Include="src/patches/TowerDamage.cpp" />
@@ -391,8 +359,7 @@
     <ClCompile Include="src/patches/WandOfSpell.cpp" />
     <ClCompile Include="src/patches/WarMachineTier.cpp" />
     <ClCompile Include="src/patches/WeakeningStrike.cpp" />
-    <ClInclude Include="src\patches\Artfset.h" />
-    <ClInclude Include="src\patches\ElementsVirtuoso.h" />
+    <ClInclude Include="src\skills\ElementsVirtuoso.h" />
     <ClInclude Include="src\patches\LuaScript.h" />
     <ClInclude Include="src\pugixml.hpp" />
     <ClInclude Include="src\structs\CombatUnit.h" />

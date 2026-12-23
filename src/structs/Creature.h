@@ -229,7 +229,7 @@ struct ICombatStack {
 //   lea ecx, [ecx + unit - 0x144]    ; ICombatCreature*
 // Creature type id on the outer unit: [unit + 0x1C].
 //
-// owner()  — friendly side hero (ModLuck LuckToggleFork @ 0x008A3F0F, ModAbilities @ 0x008A3759).
+// owner()  — friendly side hero (LuckHooks LuckRollFork @ 0x008A3F0F, events/AbilityHooks.cpp @ 0x008A3759).
 // opponent() — enemy side hero (ModAttack CreatureAttackFork @ 0x008A4B5C).
 
 namespace combat_creature_detail {

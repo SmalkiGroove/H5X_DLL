@@ -15,16 +15,80 @@
 --   levels        number of level ups (optional)
 --   stats         { {STAT_*, amount}, ... }    stat changes (optional)
 
-TEST_SCENARIO = "haven"
--- A hero brought next to the first one and used instead, "" = the player's own hero (script names: Christian, Maeve,
--- Orrin (Dougal), Laszlo, Sarge (Klaus), Axel (Freyda), GodricMP, RedHeavenHero06 (Gabrielle))
-TEST_HERO = "Christian"
+TEST_SCENARIO = "creature"
+-- A hero brought next to the first one and used instead, "" = the player's own hero. build_map.py puts it in the reserve
+-- of player 1: rebuild the map after changing it, and play player 1. (Script names: Christian, Maeve,
+-- Orrin (Dougal), Laszlo, Sarge (Klaus), Axel (Freyda), GodricMP, RedHeavenHero06 (Gabrielle), Sovereign, Eruina)
+TEST_HERO = "Eruina"
 TEST_RESTART = not nil        -- start the scenario again after each battle
 TEST_RESTART_DELAY = 25       -- adventure map steps (about 0.2 s each)
 
 -- the map script runs before the mod's constants (CREATURE_*, ...) are defined: build the table when needed
 function TestScenarios()
 	return {
+	-- Attack / defense changes on enemy creatures: right-click the Archdevil (attack 40, defense 36 alone).
+	-- stats: Ogre Shield, Ogre Club, Shackles -> attack 28, defense 25
+	stats = {
+		army = { {CREATURE_MARKSMAN, 30} },
+		artifacts = { ARTIFACT_OGRE_SHIELD, ARTIFACT_OGRE_CLUB, ARTIFACT_SHACKLES_OF_THE_LAST_MAN },
+		enemy = { {CREATURE_ARCHDEVIL, 1} },
+	},
+	-- spirit: Spirit 5 (the staff takes the club's slot), Ogre Shield, Shackles -> attack 22, defense 26, Sorrow and
+	-- the Shackles effect on the Archdevil
+	spirit = {
+		army = { {CREATURE_MARKSMAN, 30} },
+		artifacts = { ARTIFACT_CURSED_RING, ARTIFACT_TUNIC_OF_CARVED_FLESH, ARTIFACT_SKULL_MASK, ARTIFACT_DEADWOOD_STAFF,
+			ARTIFACT_SPIRIT_OF_OPPRESSION, ARTIFACT_OGRE_SHIELD, ARTIFACT_SHACKLES_OF_THE_LAST_MAN },
+		enemy = { {CREATURE_ARCHDEVIL, 1} },
+	},
+	-- Morale, with TEST_HERO = "Sovereign" (Despotism at start). Right-click the hero and the Archdevil.
+	-- morale: Motivation, Last Stand, Spirit of Oppression, Rod of Torment -> hero +1, Archdevil -4
+	morale = {
+		army = { {CREATURE_MARKSMAN, 30} },
+		skills = { SKILL_LEADERSHIP, SKILL_LEADERSHIP, PERK_MOTIVATION, PERK_LAST_STAND },
+		artifacts = { ARTIFACT_SPIRIT_OF_OPPRESSION, ARTIFACT_ROD_OF_TORMENT },
+		enemy = { {CREATURE_ARCHDEVIL, 1} },
+	},
+	-- orcs: Orcs 6 (Cape +1), Motivation, Last Stand, Intimidating Voice -> hero +4, Archdevil -2
+	orcs = {
+		army = { {CREATURE_MARKSMAN, 30} },
+		skills = { SKILL_LEADERSHIP, SKILL_LEADERSHIP, PERK_MOTIVATION, PERK_LAST_STAND, SKILL_VOICE,
+			PERK_INTIMIDATING_VOICE },
+		artifacts = { ARTIFACT_BARBARIAN_HELMET, ARTIFACT_BARBARIAN_CAPE, ARTIFACT_COLLAR_OF_PRIMAL_RAGE,
+			ARTIFACT_BARBARIAN_CUIRASS, ARTIFACT_OGRE_CLUB, ARTIFACT_OGRE_SHIELD },
+		enemy = { {CREATURE_ARCHDEVIL, 1} },
+	},
+	-- Luck, with TEST_HERO = "Eruina". Right-click the hero and the enemy stack.
+	-- luck: Precision, Cursed Ring, Spirit of Oppression, Cloak of Darkness -> hero +2 (+3 with her own start bonus),
+	-- Archdevil -4
+	luck = {
+		army = { {CREATURE_MARKSMAN, 30} },
+		skills = { SKILL_OFFENCE, PERK_PRECISION },
+		artifacts = { ARTIFACT_CURSED_RING, ARTIFACT_SPIRIT_OF_OPPRESSION, ARTIFACT_CLOAK_OF_DARKNESS },
+		enemy = { {CREATURE_ARCHDEVIL, 1} },
+	},
+	-- inferno: Inferno 6 -> Archdevil -5 (the lowest)
+	inferno = {
+		army = { {CREATURE_MARKSMAN, 30} },
+		artifacts = { ARTIFACT_RING_OF_THE_BROKEN_WILL, ARTIFACT_HELM_OF_CHAOS, ARTIFACT_RING_OF_THE_SHADOWBRAND,
+			ARTIFACT_OBSIDIAN_ARMOR, ARTIFACT_SHACKLES_OF_THE_LAST_MAN, ARTIFACT_WILL_OF_URGASH },
+		enemy = { {CREATURE_ARCHDEVIL, 1} },
+	},
+	-- dragonsbane: Cursed Dices + Eruina -> Skeletons -3; the hero's creatures never strike lucky despite +5 luck
+	dragonsbane = {
+		army = { {CREATURE_MARKSMAN, 30} },
+		artifacts = { ARTIFACT_DRAGONSBANE, ARTIFACT_CURSED_DICES },
+		stats = { {STAT_LUCK, 5} },
+		enemy = { {CREATURE_SKELETON, 400} },
+	},
+	-- Creature card. Harpy Boots, Regal Armour, Ring of Strength, Justicar Sword, Skull Mask:
+	-- Footman speed 5 (4), health 25 (20), initiative 11.5 (9); Archdevil initiative about 10.1 (11)
+	creature = {
+		army = { {CREATURE_FOOTMAN, 30} },
+		artifacts = { ARTIFACT_HARPY_BOOTS, ARTIFACT_REGAL_ARMOUR, ARTIFACT_RING_OF_STRENGTH,
+			ARTIFACT_CELESTIAL_JUSTICAR_SWORD, ARTIFACT_SKULL_MASK },
+		enemy = { {CREATURE_ARCHDEVIL, 1} },
+	},
 	-- Marksman (ability Ballista Commander) next to the ballista: watch H5.log for "BallistaCommander:"
 	ballista = {
 		army = { {CREATURE_MARKSMAN, 40} },
