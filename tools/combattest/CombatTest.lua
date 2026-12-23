@@ -15,12 +15,12 @@
 --   levels        number of level ups (optional)
 --   stats         { {STAT_*, amount}, ... }    stat changes (optional)
 
-TEST_SCENARIO = "fortress"
+TEST_SCENARIO = "academy"
 -- A hero brought next to the first one and used instead, "" = the player's own hero. build_map.py puts it in the reserve
 -- of player 1: rebuild the map after changing it, and play player 1. (Script names: Christian, Maeve,
 -- Orrin (Dougal), Laszlo, Sarge (Klaus), Axel (Freyda), GodricMP, RedHeavenHero06 (Gabrielle), Sovereign, Eruina,
 -- Nadaur, Jenova, Heam, Linaas, Diraya, Vinrael, Vaniel, Arniel, Wulfstan, Hangvul2, Brand, Egil, Skeggy, Vilma, Una)
-TEST_HERO = "Una"
+TEST_HERO = "Rissa"
 TEST_RESTART = not nil        -- start the scenario again after each battle
 TEST_RESTART_DELAY = 25       -- adventure map steps (about 0.2 s each)
 
@@ -212,6 +212,18 @@ function TestScenarios()
 	fortress = {
 		army = { {CREATURE_AXE_FIGHTER, 80}, {CREATURE_AXE_THROWER, 10}, {CREATURE_WARLORD, 3},
 			{CREATURE_THUNDER_THANE, 3}, {CREATURE_RUNE_MAGE, 6} },
+		war_machines = { WAR_MACHINE_BALLISTA },
+		levels = 9,
+		stats = { {STAT_KNOWLEDGE, 10} },
+		enemy = { {CREATURE_SKELETON, 150}, {CREATURE_SKELETON_ARCHER, 60}, {CREATURE_WALKING_DEAD, 80} },
+	},
+	-- Academy hero specializations (pick Academy for player 1): set TEST_HERO. Davius: Warm-Up on both Rakshasa stacks;
+	-- Nur: 1 Arcane Crystal per 8 mana near the enemies; Cyrus: the Mages cast at the start; Zehir: elementals; Havez: a
+	-- Gremlin shot at each hero turn, never the same stack twice in a row; Astral (Nathir): the Ballista is next after the
+	-- hero; Rissa: every ATB randomized, then a skipped turn.
+	academy = {
+		army = { {CREATURE_GREMLIN, 40}, {CREATURE_MASTER_GREMLIN, 30}, {CREATURE_GREMLIN_SABOTEUR, 20}, {CREATURE_MAGI, 8},
+			{CREATURE_ARCH_MAGI, 6}, {CREATURE_RAKSHASA, 3}, {CREATURE_RAKSHASA_RUKH, 3} },
 		war_machines = { WAR_MACHINE_BALLISTA },
 		levels = 9,
 		stats = { {STAT_KNOWLEDGE, 10} },

@@ -115,7 +115,8 @@ static void apply_damages(Battle& battle) {
 
 // check_cell: the cell the game validates (no_cell for a spell on a unit or a mass spell, nullptr = no validation);
 // cell: the cell of the cast
-static bool cast(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target, const int* check_cell, int* cell) {
+static bool cast(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target, const int* check_cell, int* cell,
+	int time) {
 	SpellRequest request = { nullptr, spell, nullptr, nullptr, nullptr };
 	if (check_cell && !can_cast(0, &request, (int*)caster, (int*)target, 0, check_cell, no_cell, 0, 0)) {
 		release_request(&request);
@@ -124,7 +125,7 @@ static bool cast(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* ta
 	SpellContext context;
 	spell_context_ctor(&context, &request, (int*)caster, (int*)target, cell, no_cell, 1.0f);
 	release_request(&request);
-	ends_at(battle, cast_spell(&context, battle.start(), 0, 0, 0));
+	ends_at(battle, cast_spell(&context, time, 0, 0, 0));
 	spell_context_dtor(&context);
 	apply_damages(battle);
 	return true;
@@ -133,17 +134,21 @@ static bool cast(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* ta
 bool cast_free(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target) {
 	int cell[4] = { no_cell[0], no_cell[1] };
 	if (target) target->position(cell);
-	return cast(battle, caster, spell, target, no_cell, cell);
+	return cast(battle, caster, spell, target, no_cell, cell, battle.start());
 }
 
 bool cast_free_at(Battle& battle, ICombatUnit* caster, int spell, int x, int y) {
+	return cast_free_at(battle, caster, spell, x, y, battle.start());
+}
+
+bool cast_free_at(Battle& battle, ICombatUnit* caster, int spell, int x, int y, int time) {
 	int cell[4] = { x, y };
-	return cast(battle, caster, spell, nullptr, cell, cell);
+	return cast(battle, caster, spell, nullptr, cell, cell, time);
 }
 
 void cast_free_over(Battle& battle, ICombatUnit* caster, int spell, int x, int y) {
 	int cell[4] = { x, y };
-	cast(battle, caster, spell, nullptr, nullptr, cell);
+	cast(battle, caster, spell, nullptr, nullptr, cell, battle.start());
 }
 
 bool nearest_free_cell(ICombat* combat, int& x, int& y) {
@@ -351,6 +356,24 @@ ICombatUnit* side_ballista(ICombatArmy* army) {
 		if (unit && war_machine_type(unit) == WAR_MACHINE_BALLISTA) return unit;
 	}
 	return nullptr;
+}
+
+// a unit of size n covers x-n+1..x, y-n+1..y
+bool enemy_adjacent(ICombatUnit* unit) {
+	int cell[4] = { 0 };
+	unit->position(cell);
+	int size = unit->size();
+	SideUnits enemies(unit->enemy_side());
+	for (int i = 0; i < enemies.size(); i++) {
+		ICombatUnit* enemy = enemies[i];
+		if (!enemy || enemy->hero_interface() || enemy->spawn() || enemy->is_dead()) continue;
+		int other[4] = { 0 };
+		enemy->position(other);
+		int width = enemy->size();
+		if (other[0] - width + 1 <= cell[0] + 1 && other[0] >= cell[0] - size &&
+			other[1] - width + 1 <= cell[1] + 1 && other[1] >= cell[1] - size) return true;
+	}
+	return false;
 }
 
 int side_of(ICombat* combat, ICombatArmy* army) {

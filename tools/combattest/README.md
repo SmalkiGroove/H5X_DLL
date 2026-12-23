@@ -19,7 +19,7 @@ spells, native `AbilityRoutines` …) without playing the adventure map.
 
 ## Scenarios
 
-Set `TEST_SCENARIO` at the top of `CombatTest.lua` (`ballista`, `treant`, `both`, `genji`, `war`, `axe`, `summon`, `moon`, `dragon`, `sentinel`: pick Haven for player 1, `skills`, `imbue`: pick Preserve, `angel`: pick Haven, `stats` and `spirit`: attack and defense, `morale` and `orcs`: morale (`TEST_HERO = "Sovereign"`), `luck`, `inferno` and `dragonsbane`: luck (`TEST_HERO = "Eruina"`), `creature`: speed, health and initiative, `haven`: pick Haven and set `TEST_HERO`, `preserve`: pick Preserve and set `TEST_HERO`, `fortress`: pick Fortress and set `TEST_HERO`) or add one to `TestScenarios()`:
+Set `TEST_SCENARIO` at the top of `CombatTest.lua` (`ballista`, `treant`, `both`, `genji`, `war`, `axe`, `summon`, `moon`, `dragon`, `sentinel`: pick Haven for player 1, `skills`, `imbue`: pick Preserve, `angel`: pick Haven, `stats` and `spirit`: attack and defense, `morale` and `orcs`: morale (`TEST_HERO = "Sovereign"`), `luck`, `inferno` and `dragonsbane`: luck (`TEST_HERO = "Eruina"`), `creature`: speed, health and initiative, `haven`: pick Haven and set `TEST_HERO`, `preserve`: pick Preserve and set `TEST_HERO`, `fortress`: pick Fortress and set `TEST_HERO`, `academy`: pick Academy and set `TEST_HERO`) or add one to `TestScenarios()`:
 army, neutral enemy stacks (1 to 4), war machines, artifacts, skills, spells, level ups, stat changes.
 
 ## How it works

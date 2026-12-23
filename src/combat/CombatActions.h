@@ -30,6 +30,7 @@ struct HeroSide {
 bool hero_side(ICombat* combat, int side, HeroSide& own);
 
 const float atb_full = 1.0f;
+const float atb_next = 0.999f;     // next, unless a unit has a full bar
 
 // --- actions ---
 
@@ -38,6 +39,8 @@ const float atb_full = 1.0f;
 bool cast_free(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target);
 // The same for a spell cast on a cell of the battlefield (Summon Hive).
 bool cast_free_at(Battle& battle, ICombatUnit* caster, int spell, int x, int y);
+// The same starting at `time`, not once the animations before it are over: casts that overlap (Arcane Crystals).
+bool cast_free_at(Battle& battle, ICombatUnit* caster, int spell, int x, int y, int time);
 // The same without asking the game whether the cell takes the spell: a Fire Wall over obstacles (the game refuses the
 // whole wall when one of its tiles is blocked). The caller keeps the cell inside the battlefield.
 void cast_free_over(Battle& battle, ICombatUnit* caster, int spell, int x, int y);
@@ -114,6 +117,8 @@ const int TOWN_FORTRESS = 9;
 ICombatStack* combat_stack_of(ICombatUnit* unit);
 // The ballista of the side, nullptr without one.
 ICombatUnit* side_ballista(ICombatArmy* army);
+// An enemy stands next to the unit: a shooter cannot shoot then.
+bool enemy_adjacent(ICombatUnit* unit);
 // 0 attacker, 1 defender
 int side_of(ICombat* combat, ICombatArmy* army);
 // The hero has this script name. Only for the heroes without a specialization ID in their data (Maeve, Raelag, Marder,
