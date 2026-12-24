@@ -20,7 +20,7 @@ static const TriggerLog log_line = { "/Text/Game/Heroes/Specializations/Fortress
 static bool shattering = false;            // the casts of the specialization are being computed
 
 static void shatter_spellpower(HeroSpellpower& stat) {
-	if (shattering && (int)stat.spell == SPELL_EARTH_SHATTER) stat.value = stat.hero->level();
+	if (shattering && stat.spell && get_spell_id(stat.spell) == SPELL_EARTH_SHATTER) stat.value = stat.hero->level();
 }
 
 static void world_breaker(Battle& battle, const HeroSide& own, ICombatUnit* unit) {

@@ -15,7 +15,8 @@ static const TriggerLog mana_line = { "/Text/Game/Heroes/Specializations/Necropo
 	L"{source} recovers {value} mana." };
 
 static void plague_first(Battle& battle, const HeroSide& own) {
-	if (!own.hero->has_spec(HERO_SPEC_EMPIRIC) || !own.hero->skill_mastery(PERK_PLAGUE_TENT)) return;
+	if (!own.hero->has_spec(HERO_SPEC_EMPIRIC) || !is_necropolis(own.hero)
+		|| !own.hero->skill_mastery(PERK_PLAGUE_TENT)) return;
 	ICombatUnit* tent = side_war_machine(own.army, WAR_MACHINE_FIRST_AID_TENT);
 	std::vector<ICombatUnit*> enemies = creature_stacks(battle.combat->army(1 - own.side));
 	if (!tent || enemies.empty()) return;
@@ -26,7 +27,7 @@ static void plague_first(Battle& battle, const HeroSide& own) {
 }
 
 static void embalm(Battle& battle, const HeroSide& own, ICombatUnit* unit) {
-	if (!unit->hero_interface() || !own.hero->has_spec(HERO_SPEC_EMPIRIC)) return;
+	if (!unit->hero_interface() || !own.hero->has_spec(HERO_SPEC_EMPIRIC) || !is_necropolis(own.hero)) return;
 	ICombatUnit* tent = side_war_machine(own.army, WAR_MACHINE_FIRST_AID_TENT);
 	if (!tent || tent->is_dead()) return;
 	int mana = unit->current_mana();

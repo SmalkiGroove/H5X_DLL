@@ -15,12 +15,14 @@
 --   levels        number of level ups (optional)
 --   stats         { {STAT_*, amount}, ... }    stat changes (optional)
 
-TEST_SCENARIO = "necropolis"
+TEST_SCENARIO = "inferno_heroes"
 -- A hero brought next to the first one and used instead, "" = the player's own hero. build_map.py puts it in the reserve
 -- of player 1: rebuild the map after changing it, and play player 1. (Script names: Christian, Maeve,
 -- Orrin (Dougal), Laszlo, Sarge (Klaus), Axel (Freyda), GodricMP, RedHeavenHero06 (Gabrielle), Sovereign, Eruina,
--- Nadaur, Jenova, Heam, Linaas, Diraya, Vinrael, Vaniel, Arniel, Wulfstan, Hangvul2, Brand, Egil, Skeggy, Vilma, Una)
-TEST_HERO = "Sandro"
+-- Nadaur, Jenova, Heam, Linaas, Diraya, Vinrael, Vaniel, Arniel, Wulfstan, Hangvul2, Brand, Egil, Skeggy, Vilma, Una, Grok,
+-- Deleb, Sheltem, Malustar, Agrael, Guarg, Ash, Gottai, Hero1 (Kragh), Hero7 (Haggash), Hero8 (Telsek), Hero9
+-- (Kilghan), Zouleika, KujinMP, Mokka, Boss1)
+TEST_HERO = "Grok"
 TEST_RESTART = not nil        -- start the scenario again after each battle
 TEST_RESTART_DELAY = 25       -- adventure map steps (about 0.2 s each)
 
@@ -252,6 +254,40 @@ function TestScenarios()
 		levels = 9,
 		stats = { {STAT_KNOWLEDGE, 10} },
 		enemy = { {CREATURE_PEASANT, 5}, {CREATURE_ARCHER, 60}, {CREATURE_FOOTMAN, 60}, {CREATURE_PEASANT, 200} },
+	},
+	-- Inferno hero specializations (pick Inferno for player 1): set TEST_HERO. Grok: full ATB at the start; Deleb: Land
+	-- Mines at the start, Earth Elementals each hero turn; Sovereign (Khabeleth): every Inferno stack gates at the start;
+	-- Sheltem: the Ballista never acts, Fireballs next to every enemy each hero turn; Malustar: Inferno stacks explode when
+	-- their turn starts; Agrael: a Fireball on the first 3 hero turns, half the ATB kept; Guarg: Hell Hounds get a full ATB
+	-- when an enemy stack dies (the Peasant stack); Ash: full ATB when a friendly stack dies (the Familiar).
+	inferno_heroes = {
+		army = { {CREATURE_FAMILIAR, 1}, {CREATURE_DEMON, 40}, {CREATURE_HELL_HOUND, 25}, {CREATURE_CERBERI, 20},
+			{CREATURE_SUCCUBUS, 10}, {CREATURE_NIGHTMARE, 6}, {CREATURE_PIT_FIEND, 3} },
+		war_machines = { WAR_MACHINE_BALLISTA },
+		levels = 9,
+		stats = { {STAT_KNOWLEDGE, 10} },
+		enemy = { {CREATURE_PEASANT, 5}, {CREATURE_ARCHER, 60}, {CREATURE_FOOTMAN, 60}, {CREATURE_PEASANT, 200} },
+	},
+	-- Stronghold hero specializations (pick Stronghold for player 1): set TEST_HERO. Gottai: Battlecry at the start;
+	-- Hero9 (Kilghan): new Goblins each hero turn (13 with this army); Hero8 (Telsek): Call of Blood on both Orc stacks;
+	-- Hero7 (Haggash): full ATB when a stack gains a rage level; Hero1 (Kragh): Rallying Cry each hero turn; Zouleika: the
+	-- tent is next after the hero; KujinMP: mana on hero and Shaman turns; Mokka: a Lightning Bolt each hero turn, for its
+	-- mana cost. Hero2 (Urghat) needs an enemy hero: not testable here.
+	stronghold = {
+		army = { {CREATURE_GOBLIN, 100}, {CREATURE_GOBLIN_TRAPPER, 30}, {CREATURE_ORC_WARRIOR, 25}, {CREATURE_ORC_SLAYER, 15},
+			{CREATURE_SHAMAN, 8}, {CREATURE_ORCCHIEF_BUTCHER, 5}, {CREATURE_CYCLOP, 2} },
+		war_machines = { WAR_MACHINE_FIRST_AID_TENT },
+		levels = 9,
+		stats = { {STAT_KNOWLEDGE, 10} },
+		enemy = { {CREATURE_PEASANT, 5}, {CREATURE_ARCHER, 60}, {CREATURE_FOOTMAN, 60}, {CREATURE_PEASANT, 200} },
+	},
+	-- boss: TEST_HERO = "Boss1", a benediction on every dragon stack at each hero turn
+	boss = {
+		army = { {CREATURE_BONE_DRAGON, 4}, {CREATURE_GREEN_DRAGON, 3}, {CREATURE_BLACK_DRAGON, 2}, {CREATURE_MAGMA_DRAGON, 2},
+			{CREATURE_PEASANT, 50} },
+		levels = 9,
+		stats = { {STAT_KNOWLEDGE, 10} },
+		enemy = { {CREATURE_ARCHER, 200}, {CREATURE_FOOTMAN, 200}, {CREATURE_PEASANT, 500} },
 	},
 	-- Haven hero specializations, H5.log lines start with the hero ("Vittorio: ..."): set TEST_HERO, the army has a stack for each of them
 	haven = {

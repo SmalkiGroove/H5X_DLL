@@ -10,7 +10,7 @@ static const TriggerLog log_line = { "/Text/Game/Heroes/Specializations/Academy/
 	L"{target} is ready to fire again." };
 
 static void ballista_next(Battle& battle, const HeroSide& own, ICombatUnit* unit) {
-	if (!unit->hero_interface() || !own.hero->has_spec(HERO_SPEC_BOMBARDIER)) return;
+	if (!unit->hero_interface() || !own.hero->has_spec(HERO_SPEC_BOMBARDIER) || !is_academy(own.hero)) return;
 	ICombatUnit* ballista = side_ballista(own.army);
 	if (!ballista || ballista->atb() >= atb_next) return;
 	combat_log(battle, log_line, own.hero_unit, ballista);

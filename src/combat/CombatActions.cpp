@@ -73,6 +73,10 @@ typedef int(__fastcall* UseAbilityFn)(int spell, int* unit, int* target, int* ce
 	SpellRequest* result);
 static const UseAbilityFn use_ability_func = (UseAbilityFn)0x00984A00;
 
+// A warcry, as the script command runs it (0x004E0E59): ecx = spell, edx = hero unit; returns the time it ends at
+typedef int(__fastcall* WarcryFn)(int spell, int* unit, int* target, int* cell, int time, int* context);
+static const WarcryFn warcry_func = (WarcryFn)0x009BE6C0;
+
 // --- walks, as lua_commandMove (0x005661F0) and lua_commandMoveAttack (0x00566300) build them ---
 
 // A command moving the unit to the cell, then hitting the target when there is one. nullptr when there is no path.
@@ -145,7 +149,7 @@ static int hero_cast_gesture(ICombatUnit* caster, int time) {
 // check_cell: the cell the game validates (no_cell for a spell on a unit or a mass spell, nullptr = no validation);
 // cell: the cell of the cast
 static bool cast(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target, const int* check_cell, int* cell,
-	int time) {
+	int time, bool gesture = true) {
 	SpellRequest request = { nullptr, spell, nullptr, nullptr, nullptr };
 	if (check_cell && !can_cast(0, &request, (int*)caster, (int*)target, 0, check_cell, no_cell, 0, 0)) {
 		release_request(&request);
@@ -154,7 +158,7 @@ static bool cast(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* ta
 	SpellContext context;
 	spell_context_ctor(&context, &request, (int*)caster, (int*)target, cell, no_cell, 1.0f);
 	release_request(&request);
-	ends_at(battle, cast_spell(&context, hero_cast_gesture(caster, time), 0, 0, 0));
+	ends_at(battle, cast_spell(&context, gesture ? hero_cast_gesture(caster, time) : time, 0, 0, 0));
 	spell_context_dtor(&context);
 	apply_damages(battle);
 	return true;
@@ -184,6 +188,11 @@ bool cast_free_at(Battle& battle, ICombatUnit* caster, int spell, int x, int y) 
 bool cast_free_at(Battle& battle, ICombatUnit* caster, int spell, int x, int y, int time) {
 	int cell[4] = { x, y };
 	return cast(battle, caster, spell, nullptr, cell, cell, time);
+}
+
+bool fire_spell_at(Battle& battle, ICombatUnit* caster, int spell, int x, int y) {
+	int cell[4] = { x, y };
+	return cast(battle, caster, spell, nullptr, cell, cell, battle.start(), false);
 }
 
 void cast_free_over(Battle& battle, ICombatUnit* caster, int spell, int x, int y) {
@@ -265,6 +274,43 @@ void use_ability(Battle& battle, ICombatUnit* unit, int spell, ICombatUnit* targ
 	release_request(&result);
 	apply_damages(battle);
 	unit->set_atb(atb);
+}
+
+// As the ability's executor validates it (0x00984A8D): its own flags, and a cell to write
+bool ability_fits(ICombatUnit* unit, int spell, int x, int y) {
+	int cell[4] = { x, y };
+	int other_cell[4] = { 0 };
+	SpellRequest request = { nullptr, spell, nullptr, nullptr, nullptr };
+	bool fits = can_cast(0, &request, (int*)unit, nullptr, 0, cell, other_cell, 1, 1) != 0;
+	release_request(&request);
+	return fits;
+}
+
+void use_ability_at(Battle& battle, ICombatUnit* unit, int spell, int x, int y, int time) {
+	int cell[4] = { x, y };
+	float atb = unit->atb();
+	SpellRequest result = { nullptr, 0, nullptr, nullptr, nullptr };
+	OutOfTurn out_of_turn;
+	ends_at(battle, use_ability_func(spell, (int*)unit, nullptr, cell, hero_cast_gesture(unit, time), nullptr, &result));
+	release_request(&result);
+	apply_damages(battle);
+	unit->set_atb(atb);
+}
+
+void warcry(Battle& battle, ICombatUnit* hero, int spell, ICombatUnit* target) {
+	int cell[4] = { 0 };
+	(target ? target : hero)->position(cell);
+	float atb = hero->atb();
+	OutOfTurn out_of_turn;
+	ends_at(battle, warcry_func(spell, (int*)hero, (int*)target, cell, battle.start(), nullptr));
+	apply_damages(battle);
+	hero->set_atb(atb);
+}
+
+void skip_turn(Battle& battle, ICombatUnit* unit, float atb) {
+	battle.combat->mark_turns_changed();
+	unit->set_atb(atb);
+	battle.combat->reorder_turns();
 }
 
 void take_defend_stance(Battle& battle, ICombatUnit* unit) {
@@ -475,6 +521,26 @@ bool is_haven(IHero* hero) {
 bool is_fortress(IHero* hero) {
 	int hero_class = hero->hero_class();
 	return hero_class == HERO_CLASS_FORTRESS_MIGHT || hero_class == HERO_CLASS_FORTRESS_MAGIC;
+}
+
+bool is_academy(IHero* hero) {
+	int hero_class = hero->hero_class();
+	return hero_class == HERO_CLASS_ACADEMY_MIGHT || hero_class == HERO_CLASS_ACADEMY_MAGIC;
+}
+
+bool is_inferno(IHero* hero) {
+	int hero_class = hero->hero_class();
+	return hero_class == HERO_CLASS_INFERNO_MIGHT || hero_class == HERO_CLASS_INFERNO_MAGIC;
+}
+
+bool is_necropolis(IHero* hero) {
+	int hero_class = hero->hero_class();
+	return hero_class == HERO_CLASS_NECROPOLIS_MIGHT || hero_class == HERO_CLASS_NECROPOLIS_MAGIC;
+}
+
+bool is_stronghold(IHero* hero) {
+	int hero_class = hero->hero_class();
+	return hero_class == HERO_CLASS_STRONGHOLD_MIGHT || hero_class == HERO_CLASS_STRONGHOLD_MAGIC;
 }
 
 bool hero_side(ICombat* combat, int side, HeroSide& own) {

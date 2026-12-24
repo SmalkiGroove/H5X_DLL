@@ -205,6 +205,16 @@ struct ICombatStack {
 	int creature_health() {
 		return instance->get_creature_health((int*)this);
 	}
+	// Rage level 0..3 of the stack, as FUN_008A1640 computes it: the rage points (+0x84) against the points each level
+	// needs (slot 0x80). Creatures without rage have no points.
+	int rage_level() {
+		typedef int(__thiscall* RageThresholdFn)(int*, int);
+		int points = *(int*)((char*)this + 0x84);
+		for (int level = 3; level > 0; level--) {
+			if (((RageThresholdFn)instance->get_rage_threshold)((int*)this, level) <= points) return level;
+		}
+		return 0;
+	}
 	// In the defend stance, until its next turn (+0x2D, read by func_GetUnitDefense).
 	bool defending() {
 		return ((char*)this)[0x2D] != 0;

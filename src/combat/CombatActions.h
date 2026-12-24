@@ -52,6 +52,9 @@ void cast_free_over(Battle& battle, ICombatUnit* caster, int spell, int x, int y
 // Moves {x, y} to the nearest cell where something of one tile fits, unchanged when it is free: the search the game
 // places an added stack with. false when the battlefield is full.
 bool nearest_free_cell(ICombat* combat, int& x, int& y);
+// cast_free_at without the caster's cast animation, for a spell carried by something else than the gesture of the hero
+// (the shots of a Ballista).
+bool fire_spell_at(Battle& battle, ICombatUnit* caster, int spell, int x, int y);
 // Walks out of turn are planned then run, so that the log line of a trigger comes before them.
 // The walk of the stack to the cell, starting at `time` (stacks given the same one move together): nullptr when it
 // cannot get there.
@@ -72,6 +75,14 @@ void hero_attack(Battle& battle, ICombatUnit* hero, ICombatUnit* target);
 // The unit uses a special ability, its ATB unchanged: on itself (Warm-Up), or aimed at a target (Stormbolt; the game
 // drops an aimed ability without one).
 void use_ability(Battle& battle, ICombatUnit* unit, int spell, ICombatUnit* target = nullptr);
+// An ability aimed at a cell (Gating): whether the game takes it there, and its use at that time, the ATB unchanged.
+bool ability_fits(ICombatUnit* unit, int spell, int x, int y);
+void use_ability_at(Battle& battle, ICombatUnit* unit, int spell, int x, int y, int time);
+// The hero shouts a warcry, aimed at a stack for a targeted one, its ATB unchanged and without cost. The game plays the
+// hero's gesture itself; cast_free does nothing with a warcry.
+void warcry(Battle& battle, ICombatUnit* hero, int spell, ICombatUnit* target = nullptr);
+// Takes the turn away from the unit that has just got it (in on_turn): its ATB is left at the value, below 1.
+void skip_turn(Battle& battle, ICombatUnit* unit, float atb);
 // The creature takes the defend stance, until its next turn, its ATB unchanged and without a line in the combat log.
 void take_defend_stance(Battle& battle, ICombatUnit* unit);
 // The whole Defend order, out of turn: the stance, and the creature spends the turn it was waiting with (the game's log
@@ -120,10 +131,15 @@ std::vector<ICombatUnit*> creature_stacks(ICombatArmy* army, int family);
 // that other factions share.
 bool is_haven(IHero* hero);
 bool is_fortress(IHero* hero);
+bool is_academy(IHero* hero);
+bool is_inferno(IHero* hero);
+bool is_necropolis(IHero* hero);
+bool is_stronghold(IHero* hero);
 // Faction of the creature of the stack, as the game numbers the towns (TOWN_FORTRESS).
 int creature_town(ICombatUnit* unit);
 const int TOWN_NECROPOLIS = 7;
 const int TOWN_FORTRESS = 9;
+const int TOWN_INFERNO = 8;
 // The ICombatStack of a creature stack: its army stack, whether it defends...
 ICombatStack* combat_stack_of(ICombatUnit* unit);
 // The war machine of the side, nullptr without one.

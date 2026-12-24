@@ -131,7 +131,7 @@ struct Combat_vtable {
 	int* call_240;
 	int* call_244;
 	int* call_248;
-	int* call_252;
+	GetPtr get_turn_queue; // 0xFC (252) - 0x00AF8150, returns [this+0x178]: the timeline of the turns
 	int* call_256;
 	int* call_260;
 	GetFlag is_silent; // 0x108 (264) - 0x00AF7F00, returns [this+0x98]: silent / estimate combat (no combat events)
@@ -216,6 +216,17 @@ struct ICombat {
 	}
 	bool finish_checks() {
 		return instance->get_finish_checks((int*)this);
+	}
+	// The order of the turns is only computed again once its queue is marked as changed, which the game does itself before
+	// it lowers a unit's ATB out of an action (bad morale of a hero, 0x00A6CE7F).
+	void mark_turns_changed() {
+		typedef void(__fastcall* QueueFn)(void* queue);
+		((QueueFn)0x00A2DB60)(instance->get_turn_queue((int*)this));
+	}
+	// Computes the order again if it was marked, as the game's loop of skipped turns does (0x00AF2C60)
+	void reorder_turns() {
+		typedef void(__fastcall* QueueFn)(void* queue);
+		((QueueFn)0x00A2E310)(instance->get_turn_queue((int*)this));
 	}
 	bool is_silent() {
 		return instance->is_silent((int*)this);

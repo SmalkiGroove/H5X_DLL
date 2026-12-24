@@ -24,13 +24,13 @@ static void randomize(Battle& battle, ICombatArmy* army, int low, int high) {
 }
 
 static void time_shift(Battle& battle, const HeroSide& own, ICombatUnit* unit) {
-	if (!unit->hero_interface() || !own.hero->has_spec(HERO_SPEC_FEATHER_MAGE)) return;
+	if (!unit->hero_interface() || !own.hero->has_spec(HERO_SPEC_FEATHER_MAGE) || !is_academy(own.hero)) return;
 	bool& skip = skips.value.side[own.side];
 	if (skip) {
 		// the control goes to the next unit (events/CombatHooks.cpp)
 		skip = false;
 		combat_log(battle, skip_line, unit);
-		unit->set_atb(0.0f);
+		skip_turn(battle, unit, 0.0f);
 		return;
 	}
 	skip = true;
