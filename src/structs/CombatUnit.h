@@ -32,6 +32,7 @@ enum {
 };
 
 typedef int(__thiscall* PlayEffectFn)(int*, int, int*, int*, int, int);
+typedef int(__thiscall* ScheduleAnimFn)(int*, int, int, const void*, bool);
 
 struct CombatUnit_vtable {
 	GetInt get_unit_kind; // 0x000 (0) - hero 0x00A83AA0 (no Ghidra function: mov eax,0x2; ret); creature 0x008B1E10 func_CombatCreature_GetUnitKind (mov eax,0x1; ret)
@@ -98,7 +99,7 @@ struct CombatUnit_vtable {
 	int* is_side_zero; // 0x0F4 (244) - 0x008AE450 [shared] func_CombatUnit_IsSideZero
 	int* get_anim_object; // 0x0F8 (248) - 0x008AED40 [shared] func_CombatUnit_GetAnimObject
 	int* notify_timeline_change; // 0x0FC (252) - 0x00A6A2E0 [shared] func_CombatUnit_NotifyTimelineChange — thiscall(2 args); not the +0xFC call inside set_atb (that one is on the owner object)
-	int* schedule_buff_anim; // 0x100 (256) - 0x00A6F5B0 [shared] func_CombatUnit_ScheduleBuffAnim
+	ScheduleAnimFn schedule_buff_anim; // 0x100 (256) - 0x00A6F5B0 [shared] func_CombatUnit_ScheduleBuffAnim, thiscall(time, action 3 = once, engine string animation name, extends the combat's animation end): plays the unit's animation at that time, nothing in a silent combat (the Lua playAnimation command calls it with the current time)
 	int* schedule_spell_anim; // 0x104 (260) - 0x00A6F780 [shared] func_CombatUnit_ScheduleSpellAnim
 	int* schedule_attack_anim; // 0x108 (264) - 0x00A6BEC0 [shared] func_CombatUnit_ScheduleAttackAnim
 	int* advance_timeline; // 0x10C (268) - 0x00A6A370 [shared] func_CombatUnit_AdvanceTimeline
@@ -358,6 +359,10 @@ struct ICombatUnit {
 	// Plays a spell visual on the unit (vtable +0x280), time = the combat's clock (ICombatTime, Combat.h).
 	void play_effect(int time, int* visual) {
 		instance->play_anim_dispatch((int*)this, time, visual, nullptr, 0, 1);
+	}
+	// Plays an animation of the unit once (vtable +0x100), name = an engine string.
+	void animate(int time, const void* name) {
+		instance->schedule_buff_anim((int*)this, time, 3, name, true);
 	}
 	// Current mana (vtable +0x234); set_current_mana (+0x22C) writes it on this machine only, without a command.
 	int current_mana() {

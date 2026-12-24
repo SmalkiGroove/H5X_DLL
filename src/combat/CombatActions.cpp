@@ -3,6 +3,7 @@
 #include "types/HeroClasses.h"
 #include "combat/CombatActions.h"
 #include "patches/LuaScript.h"
+#include "events/Events.h"
 
 // The actions and queries of the combat effects (CombatActions.h). No patch: the actions call the functions the
 // game itself uses for the same thing.
@@ -40,6 +41,14 @@ typedef int(__fastcall* CastSpellFn)(SpellContext*, int time, int, int, int);
 static const CastSpellFn cast_spell = (CastSpellFn)0x0097D7B0;
 typedef void(__thiscall* ReleaseRequestFn)(SpellRequest*);
 static const ReleaseRequestFn release_request = (ReleaseRequestFn)0x0041A3C0;
+// The unit's mana cost of the requested spell (func_ComputeUnitManaCost)
+typedef int(__fastcall* ManaCostFn)(SpellRequest*, int* unit, int);
+static const ManaCostFn compute_mana_cost = (ManaCostFn)0x009781E0;
+
+// The attack of a combat hero, as its command runs it: ecx = time, edx = the hero's ICombatHeroInterface (not the
+// unit). Returns the time it ends at.
+typedef int(__fastcall* HeroAttackFn)(int time, int* hero, int* target, int, int kind, int);
+static const HeroAttackFn hero_attack_func = (HeroAttackFn)0x008CFB50;
 
 // The cell of a new stack, as the add creature command picks it: out = the cell {x, y} or the nearest free one of the
 // creature's size (-1 = any column / row), with the combat's random generator among equals. al = a cell was found.
@@ -113,6 +122,26 @@ static void apply_damages(Battle& battle) {
 	ends_at(battle, battle.combat->damage_receiver()->flush());
 }
 
+// A hero casting a spell or using an ability plays the cast animation, and the effect follows the start of the gesture
+// (the delay of the mod's Lua scripts). Several casts of one hero within a gesture share it. Returns the time of the
+// effect: the given one for any other unit.
+static const int cast_delay = 500;         // milliseconds
+static const int gesture_length = 1500;    // milliseconds
+struct Gesture { ICombatUnit* hero; int time; };
+static PerCombat<Gesture> last_gesture;
+
+static int hero_cast_gesture(ICombatUnit* caster, int time) {
+	if (!caster->hero_interface()) return time;
+	Gesture& last = last_gesture.value;
+	if (last.hero != caster || time < last.time || time >= last.time + gesture_length) {
+		last = { caster, time };
+		static const std::string name = "cast";
+		EngineString animation = engine_view(name);
+		caster->animate(time, &animation);
+	}
+	return time + cast_delay;
+}
+
 // check_cell: the cell the game validates (no_cell for a spell on a unit or a mass spell, nullptr = no validation);
 // cell: the cell of the cast
 static bool cast(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target, const int* check_cell, int* cell,
@@ -125,16 +154,27 @@ static bool cast(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* ta
 	SpellContext context;
 	spell_context_ctor(&context, &request, (int*)caster, (int*)target, cell, no_cell, 1.0f);
 	release_request(&request);
-	ends_at(battle, cast_spell(&context, time, 0, 0, 0));
+	ends_at(battle, cast_spell(&context, hero_cast_gesture(caster, time), 0, 0, 0));
 	spell_context_dtor(&context);
 	apply_damages(battle);
 	return true;
 }
 
 bool cast_free(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target) {
+	return cast_free(battle, caster, spell, target, battle.start());
+}
+
+bool cast_free(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target, int time) {
 	int cell[4] = { no_cell[0], no_cell[1] };
 	if (target) target->position(cell);
-	return cast(battle, caster, spell, target, no_cell, cell, battle.start());
+	return cast(battle, caster, spell, target, no_cell, cell, time);
+}
+
+int spell_cost(ICombatUnit* caster, int spell) {
+	SpellRequest request = { nullptr, spell, nullptr, nullptr, nullptr };
+	int cost = compute_mana_cost(&request, (int*)caster, 0);
+	release_request(&request);
+	return cost;
 }
 
 bool cast_free_at(Battle& battle, ICombatUnit* caster, int spell, int x, int y) {
@@ -204,13 +244,24 @@ void strike(Battle& battle, ICombatUnit* attacker, ICombatUnit* target) {
 	attack(battle, attacker, target, false);
 }
 
+void hero_attack(Battle& battle, ICombatUnit* hero, ICombatUnit* target) {
+	int* attacker = hero->hero_interface();
+	if (!attacker) return;
+	float atb = hero->atb();
+	OutOfTurn out_of_turn;
+	ends_at(battle, hero_attack_func(battle.start(), attacker, (int*)target, 0, 0, 0));
+	apply_damages(battle);
+	hero->set_atb(atb);
+}
+
 void use_ability(Battle& battle, ICombatUnit* unit, int spell, ICombatUnit* target) {
 	int cell[4] = { 0 };
 	(target ? target : unit)->position(cell);
 	float atb = unit->atb();
 	SpellRequest result = { nullptr, 0, nullptr, nullptr, nullptr };
 	OutOfTurn out_of_turn;
-	ends_at(battle, use_ability_func(spell, (int*)unit, (int*)target, cell, battle.start(), nullptr, &result));
+	int time = hero_cast_gesture(unit, battle.start());
+	ends_at(battle, use_ability_func(spell, (int*)unit, (int*)target, cell, time, nullptr, &result));
 	release_request(&result);
 	apply_damages(battle);
 	unit->set_atb(atb);
@@ -352,13 +403,17 @@ std::vector<ICombatUnit*> creature_stacks(ICombatArmy* army) {
 	return stacks;
 }
 
-ICombatUnit* side_ballista(ICombatArmy* army) {
+ICombatUnit* side_war_machine(ICombatArmy* army, int type) {
 	SideUnits units(army);
 	for (int i = 0; i < units.size(); i++) {
 		ICombatUnit* unit = units[i];
-		if (unit && war_machine_type(unit) == WAR_MACHINE_BALLISTA) return unit;
+		if (unit && war_machine_type(unit) == type) return unit;
 	}
 	return nullptr;
+}
+
+ICombatUnit* side_ballista(ICombatArmy* army) {
+	return side_war_machine(army, WAR_MACHINE_BALLISTA);
 }
 
 // a unit of size n covers x-n+1..x, y-n+1..y

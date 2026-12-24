@@ -14,8 +14,6 @@ static const TriggerLog berserk_line = { "/Text/Game/Heroes/Specializations/Dung
 static const TriggerLog raise_line = { "/Text/Game/Heroes/Specializations/Dungeon/Sylsai/Name.txt",
 	L"{source} raises {value} {target}." };
 
-static const int appear_delay = 500;     // the raised stack shows this far into the Animate Dead effect (milliseconds)
-
 static int raised;      // for the script names
 
 static void corrupt(Battle& battle, const HeroSide& own) {
@@ -41,14 +39,8 @@ static void raise(Battle& battle, const HeroSide& own, ICombatUnit* dead) {
 	auto start = army.find(unit_name(battle.combat, dead));
 	if (start == army.end()) return;      // not one of the stacks the enemy came with
 	int amount = (start->second * (10 + own.hero->level()) + 99) / 100;
-	int cell[4] = { 0 };
-	dead->position(cell);
-	int death_over = battle.start();
-	ICombatUnit* stack = add_stack(battle, own.army, creature_type(dead), amount, cell[0], cell[1],
-		"sylsai_raised_" + std::to_string(++raised), true, death_over + appear_delay);
-	if (!stack) return;
-	combat_log(battle, raise_line, own.hero_unit, stack, amount);
-	combat_visual(battle, stack, raise_visual, death_over);
+	raise_stack(battle, own, dead, creature_type(dead), amount, "sylsai_raised_" + std::to_string(++raised), raise_visual,
+		raise_line);
 }
 
 HERO(Sylsai) {

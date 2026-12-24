@@ -15,12 +15,12 @@
 --   levels        number of level ups (optional)
 --   stats         { {STAT_*, amount}, ... }    stat changes (optional)
 
-TEST_SCENARIO = "dungeon"
+TEST_SCENARIO = "necropolis"
 -- A hero brought next to the first one and used instead, "" = the player's own hero. build_map.py puts it in the reserve
 -- of player 1: rebuild the map after changing it, and play player 1. (Script names: Christian, Maeve,
 -- Orrin (Dougal), Laszlo, Sarge (Klaus), Axel (Freyda), GodricMP, RedHeavenHero06 (Gabrielle), Sovereign, Eruina,
 -- Nadaur, Jenova, Heam, Linaas, Diraya, Vinrael, Vaniel, Arniel, Wulfstan, Hangvul2, Brand, Egil, Skeggy, Vilma, Una)
-TEST_HERO = "Eruina"
+TEST_HERO = "Sandro"
 TEST_RESTART = not nil        -- start the scenario again after each battle
 TEST_RESTART_DELAY = 25       -- adventure map steps (about 0.2 s each)
 
@@ -236,6 +236,19 @@ function TestScenarios()
 	dungeon = {
 		army = { {CREATURE_SCOUT, 60}, {CREATURE_ASSASSIN, 20}, {CREATURE_RIDER, 12}, {CREATURE_HYDRA, 4},
 			{CREATURE_CHAOS_HYDRA, 3}, {CREATURE_MATRON, 6}, {CREATURE_MATRIARCH, 5} },
+		levels = 9,
+		stats = { {STAT_KNOWLEDGE, 10} },
+		enemy = { {CREATURE_PEASANT, 5}, {CREATURE_ARCHER, 60}, {CREATURE_FOOTMAN, 60}, {CREATURE_PEASANT, 200} },
+	},
+	-- Necropolis hero specializations (pick Necropolis for player 1): set TEST_HERO. Pelt (Vladimir): strikes down an enemy
+	-- Skeleton at the start; Gles (Kaspar): the tent spreads the plague, mana comes back on hero turns; Thant: Mass
+	-- Weakness; Archilus: the Avatar of Death, Sorrow when it dies; Nemor (Deirdre): Banshee Howl, sometimes (2% per
+	-- level); Straker (Orson): Zombie packs; OrnellaNecro: Ice Bolt each hero turn; Sandro: dead enemy stacks rise.
+	necropolis = {
+		army = { {CREATURE_SKELETON, 80}, {CREATURE_WALKING_DEAD, 40}, {CREATURE_LICH, 6} },
+		war_machines = { WAR_MACHINE_FIRST_AID_TENT },
+		skills = { SKILL_DARK_MAGIC, PERK_PLAGUE_TENT },
+		spells = { SPELL_CURSE },      -- something to spend mana on (Kaspar gets it back)
 		levels = 9,
 		stats = { {STAT_KNOWLEDGE, 10} },
 		enemy = { {CREATURE_PEASANT, 5}, {CREATURE_ARCHER, 60}, {CREATURE_FOOTMAN, 60}, {CREATURE_PEASANT, 200} },

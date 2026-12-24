@@ -32,6 +32,10 @@ void combat_log(const Battle& battle, const TriggerLog& log, ICombatUnit* source
 // A stack that joins the side for the combat (add_stack_at_side), with its combat log line: the hero as {source}, the
 // stack as {target}, its size as {value}. nullptr when the field has no room.
 ICombatUnit* summon_stack(Battle& battle, const HeroSide& own, int type, int count, int offset, const TriggerLog& log);
+// A temporary stack of the hero's side where a creature has just died: it appears during the visual, once the death is
+// over, in place of the game's gating effect. {target} = the new stack, {value} = its size. nullptr without room.
+ICombatUnit* raise_stack(Battle& battle, const HeroSide& own, ICombatUnit* dead, int type, int count,
+	const std::string& name, const TriggerVisual& visual, const TriggerLog& log);
 
 // Adds what was queued to the arena screen (events/ScreenHooks.cpp).
 void __fastcall combat_screen_update(char* manager);

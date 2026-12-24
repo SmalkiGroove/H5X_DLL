@@ -73,9 +73,10 @@ def hero_href(name):
     tag = ("<InternalName>%s</InternalName>" % name).encode()
     for root, _, names in os.walk(os.path.join(HERO_DATA, "MapObjects")):
         for n in names:
-            if n.endswith(".(AdvMapHeroShared).xdb"):
+            if n.endswith(".xdb"):      # a few hero files miss the (AdvMapHeroShared) suffix
                 with open(os.path.join(root, n), "rb") as f:
-                    if tag in f.read():
+                    data = f.read()
+                    if tag in data and b"<AdvMapHeroShared" in data:
                         rel = os.path.relpath(os.path.join(root, n), HERO_DATA).replace(os.sep, "/")
                         return "/%s#xpointer(/AdvMapHeroShared)" % rel
     raise SystemExit("no hero file with the script name " + name)

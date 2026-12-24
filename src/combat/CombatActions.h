@@ -37,6 +37,11 @@ const float atb_next = 0.999f;     // next, unless a unit has a full bar
 // The caster casts the spell for free: no mana, no ATB, no turn (as the Vessel of Elrath). target = nullptr for a mass
 // spell. false when the game does not allow this spell on this target.
 bool cast_free(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target);
+// The same starting at `time`: casts on several units that overlap (Sorrow on every enemy).
+bool cast_free(Battle& battle, ICombatUnit* caster, int spell, ICombatUnit* target, int time);
+// The mana the unit would pay for the spell, as the game computes it: the free casts and abilities here take none, an
+// effect that is paid for writes it off itself (set_current_mana).
+int spell_cost(ICombatUnit* caster, int spell);
 // The same for a spell cast on a cell of the battlefield (Summon Hive).
 bool cast_free_at(Battle& battle, ICombatUnit* caster, int spell, int x, int y);
 // The same starting at `time`, not once the animations before it are over: casts that overlap (Arcane Crystals).
@@ -62,6 +67,8 @@ void run_walk(Battle& battle, ICombatUnit* unit, ICombatCommand* walk);
 void shoot(Battle& battle, ICombatUnit* shooter, ICombatUnit* target);
 // The same without shooting: the attacker hits the target it stands next to.
 void strike(Battle& battle, ICombatUnit* attacker, ICombatUnit* target);
+// The hero's own attack on the target, out of turn: its ATB unchanged.
+void hero_attack(Battle& battle, ICombatUnit* hero, ICombatUnit* target);
 // The unit uses a special ability, its ATB unchanged: on itself (Warm-Up), or aimed at a target (Stormbolt; the game
 // drops an aimed ability without one).
 void use_ability(Battle& battle, ICombatUnit* unit, int spell, ICombatUnit* target = nullptr);
@@ -115,9 +122,13 @@ bool is_haven(IHero* hero);
 bool is_fortress(IHero* hero);
 // Faction of the creature of the stack, as the game numbers the towns (TOWN_FORTRESS).
 int creature_town(ICombatUnit* unit);
+const int TOWN_NECROPOLIS = 7;
 const int TOWN_FORTRESS = 9;
 // The ICombatStack of a creature stack: its army stack, whether it defends...
 ICombatStack* combat_stack_of(ICombatUnit* unit);
+// The war machine of the side, nullptr without one.
+ICombatUnit* side_war_machine(ICombatArmy* army, int type);
+const int WAR_MACHINE_FIRST_AID_TENT = 3;
 // The ballista of the side, nullptr without one.
 ICombatUnit* side_ballista(ICombatArmy* army);
 // An enemy stands next to the unit: a shooter cannot shoot then.

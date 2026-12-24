@@ -215,6 +215,20 @@ void __fastcall combat_screen_update(char* manager) {
 	}
 }
 
+static const int appear_delay = 500;     // a raised stack shows this far into its visual (milliseconds)
+
+ICombatUnit* raise_stack(Battle& battle, const HeroSide& own, ICombatUnit* dead, int type, int count,
+	const std::string& name, const TriggerVisual& visual, const TriggerLog& log) {
+	int cell[4] = { 0 };
+	dead->position(cell);
+	int death_over = battle.start();
+	ICombatUnit* stack = add_stack(battle, own.army, type, count, cell[0], cell[1], name, true, death_over + appear_delay);
+	if (!stack) return nullptr;
+	combat_log(battle, log, own.hero_unit, stack, count);
+	combat_visual(battle, stack, visual, death_over);
+	return stack;
+}
+
 ICombatUnit* summon_stack(Battle& battle, const HeroSide& own, int type, int count, int offset, const TriggerLog& log) {
 	ICombatUnit* stack = add_stack_at_side(battle, own.side, type, count, offset, true);
 	if (stack) combat_log(battle, log, own.hero_unit, stack, stack->count());
