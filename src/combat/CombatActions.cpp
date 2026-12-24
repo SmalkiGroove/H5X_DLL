@@ -229,7 +229,7 @@ void order_defend(Battle& battle, ICombatUnit* unit) {
 }
 
 ICombatUnit* add_stack(Battle& battle, ICombatArmy* army, int type, int count, int x, int y, const std::string& name,
-	bool summoned) {
+	bool summoned, int appear_at) {
 	void* memory = (void*)engine_alloc(0x30);
 	if (!memory) return nullptr;
 	std::vector<ICombatUnit*> before;
@@ -239,10 +239,13 @@ ICombatUnit* add_stack(Battle& battle, ICombatArmy* army, int type, int count, i
 	}
 	EngineString script_name = engine_view(name);
 	int position[2] = { x, y };
-	bool flag = summoned;                   // the Lua passes 1 to SummonCreature and nil (false) to AddCreature
-	add_creature_command_ctor(memory, &army, &type, &count, position, &script_name, &flag, &summoned);
+	bool temporary = summoned;              // the Lua passes 1 to SummonCreature and nil (false) to AddCreature
+	bool effect = summoned && !appear_at;
+	add_creature_command_ctor(memory, &army, &type, &count, position, &script_name, &temporary, &effect);
 	ICombatCommand* command = (ICombatCommand*)memory;
+	stack_appears_at(appear_at);
 	command->execute();
+	stack_appears_at(0);
 	command->destroy();
 
 	SideUnits units(army);

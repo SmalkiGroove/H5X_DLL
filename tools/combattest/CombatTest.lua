@@ -15,12 +15,12 @@
 --   levels        number of level ups (optional)
 --   stats         { {STAT_*, amount}, ... }    stat changes (optional)
 
-TEST_SCENARIO = "academy"
+TEST_SCENARIO = "dungeon"
 -- A hero brought next to the first one and used instead, "" = the player's own hero. build_map.py puts it in the reserve
 -- of player 1: rebuild the map after changing it, and play player 1. (Script names: Christian, Maeve,
 -- Orrin (Dougal), Laszlo, Sarge (Klaus), Axel (Freyda), GodricMP, RedHeavenHero06 (Gabrielle), Sovereign, Eruina,
 -- Nadaur, Jenova, Heam, Linaas, Diraya, Vinrael, Vaniel, Arniel, Wulfstan, Hangvul2, Brand, Egil, Skeggy, Vilma, Una)
-TEST_HERO = "Rissa"
+TEST_HERO = "Eruina"
 TEST_RESTART = not nil        -- start the scenario again after each battle
 TEST_RESTART_DELAY = 25       -- adventure map steps (about 0.2 s each)
 
@@ -228,6 +228,17 @@ function TestScenarios()
 		levels = 9,
 		stats = { {STAT_KNOWLEDGE, 10} },
 		enemy = { {CREATURE_SKELETON, 150}, {CREATURE_SKELETON_ARCHER, 60}, {CREATURE_WALKING_DEAD, 80} },
+	},
+	-- Dungeon hero specializations (pick Dungeon for player 1): set TEST_HERO. Ohtarig (Vayshan): the Scouts start with a
+	-- full ATB; Darkstorm: fights on the field, his fall loses the combat; Sylsai: Berserk at the start, dead enemy stacks
+	-- rise (the small Peasant stack); Kelodin (Shadya): Slow and Confusion at the start; Ferigl (Sorgal): Hydras after a
+	-- Riders turn, sometimes; Eruina: Shadow Witches refill their mana, sometimes. Living enemies: the undead ignore mind spells.
+	dungeon = {
+		army = { {CREATURE_SCOUT, 60}, {CREATURE_ASSASSIN, 20}, {CREATURE_RIDER, 12}, {CREATURE_HYDRA, 4},
+			{CREATURE_CHAOS_HYDRA, 3}, {CREATURE_MATRON, 6}, {CREATURE_MATRIARCH, 5} },
+		levels = 9,
+		stats = { {STAT_KNOWLEDGE, 10} },
+		enemy = { {CREATURE_PEASANT, 5}, {CREATURE_ARCHER, 60}, {CREATURE_FOOTMAN, 60}, {CREATURE_PEASANT, 200} },
 	},
 	-- Haven hero specializations, H5.log lines start with the hero ("Vittorio: ..."): set TEST_HERO, the army has a stack for each of them
 	haven = {

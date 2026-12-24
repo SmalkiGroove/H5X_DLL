@@ -80,18 +80,19 @@ struct PendingLine {
 };
 static std::vector<PendingLine> pending_lines;
 
-static void play_effect(const Battle& battle, ICombatUnit* unit, int* visual) {
-	if (visual) unit->play_effect(battle.start(), visual);
+static void play_effect(int time, ICombatUnit* unit, int* visual) {
+	if (visual) unit->play_effect(time, visual);
 }
 
-void combat_visual(const Battle& battle, ICombatUnit* unit, const TriggerVisual& visual) {
+void combat_visual(const Battle& battle, ICombatUnit* unit, const TriggerVisual& visual, int at) {
 	if (!unit || battle.combat->is_silent()) return;
-	if (visual.spell) play_effect(battle, unit, spell_visual(visual.spell, 0));
+	int time = at ? at : battle.start();
+	if (visual.spell) play_effect(time, unit, spell_visual(visual.spell, 0));
 	if (visual.effect) {
 		char* begin = (char*)visual.effect;
 		char* end = begin + strlen(begin);
 		EngineString name = { begin, end, end };
-		play_effect(battle, unit, named_visual(&name));
+		play_effect(time, unit, named_visual(&name));
 	}
 	if (visual.animation) play_animation(unit, visual.animation);
 	if (!visual.sign) return;

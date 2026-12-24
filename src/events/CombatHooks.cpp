@@ -19,6 +19,8 @@
 // One more hook serves an action (stands_in_for): where the end of combat writes a side back to its army (ICombatArmy
 // +0x54, 0x004DC920), each army stack is matched to the unit that holds it, and the survivors are that unit's.
 // Another one for all of them: the creature good morale roll (+0x1CC) fails during an action run out of turn.
+// And one for add_stack (stack_appears_at): the add creature command shows the new stack at the combat's clock, which
+// is before the animations queued by the simulation; it takes a later time there.
 
 void CombatStartFork();
 void BetweenActionsFork();
@@ -28,6 +30,7 @@ void DiveTakeOffFork();
 void ArmyStackUnitFork();
 void CreatureWaitFork();
 void GoodMoraleRollFork();
+void StackAppearFork();
 
 int CombatStart_fork = 0x00AF5A2B;       // lea ecx,[esi+8] / mov byte [esi+0D8h],1 (esi = CCombat, ebp = time)
 int CombatStart_return = 0x00AF5A35;
@@ -46,6 +49,10 @@ int CreatureWait_fork = 0x008A1990;      // push ebx / mov ebx,[esp+8] / push eb
 int CreatureWait_return = 0x008A1996;
 int GoodMoraleRoll_fork = 0x00A6BA00;    // sub esp,8 / push esi / mov esi,ecx: the good morale roll of a creature
 int GoodMoraleRoll_return = 0x00A6BA06;
+int StackAppear_fork = 0x004E16F2;       // mov edx,[esi] / mov ecx,esi / mov ebx,eax: eax = the time the stack shows at
+int StackAppear_return = 0x004E16F8;
+
+static int appear_time = 0;              // 0 = the game's own
 
 void CombatHooks_init(pugi::xml_document& doc) {
 	assembly_patches.push_back({ PATCH_HOOK, CombatStart_fork, 10, CombatStartFork, 0, 0, 0 });
@@ -56,6 +63,7 @@ void CombatHooks_init(pugi::xml_document& doc) {
 	assembly_patches.push_back({ PATCH_CALL, ArmyStackUnit_fork, 5, ArmyStackUnitFork, 0, 0, 0 });
 	assembly_patches.push_back({ PATCH_HOOK, CreatureWait_fork, 6, CreatureWaitFork, 0, 0, 0 });
 	assembly_patches.push_back({ PATCH_HOOK, GoodMoraleRoll_fork, 6, GoodMoraleRollFork, 0, 0, 0 });
+	assembly_patches.push_back({ PATCH_HOOK, StackAppear_fork, 6, StackAppearFork, 0, 0, 0 });
 }
 
 typedef ICombatUnit*(__thiscall* CurrentUnitFn)(ICombat*, int);
@@ -285,5 +293,24 @@ __declspec(naked) void DiveTakeOffFork() {
 		jmp [DiveTakeOff_land]
 	DIVE_STAY:
 		jmp [DiveTakeOff_stay]
+	}
+}
+
+void stack_appears_at(int time) {
+	appear_time = time;
+}
+
+// esi = the combat, eax = its clock
+__declspec(naked) void StackAppearFork() {
+	__asm
+	{
+		mov edx, [esi]
+		mov ecx, esi
+		mov ebx, eax
+		cmp dword ptr [appear_time], 0
+		je STACK_APPEARS
+		mov ebx, dword ptr [appear_time]
+	STACK_APPEARS:
+		jmp [StackAppear_return]
 	}
 }

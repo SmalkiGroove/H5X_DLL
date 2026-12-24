@@ -73,9 +73,10 @@ void order_defend(Battle& battle, ICombatUnit* unit);
 // The turn the unit has just spent was a Wait (in on_turn_end, events/CombatHooks.cpp).
 bool turn_was_wait(ICombatUnit* unit);
 // A new stack of the army, returned at once (nullptr when the field has no room). x, y = -1: any free cell of the column
-// or row. summoned = gone after the combat.
+// or row. summoned = gone after the combat. A summoned stack appears with the game's gating effect. appear_at, for a
+// stack that gets a visual of its own: no gating effect, the stack shows at that combat time.
 ICombatUnit* add_stack(Battle& battle, ICombatArmy* army, int type, int count, int x, int y, const std::string& name,
-	bool summoned);
+	bool summoned, int appear_at = 0);
 // The same with a new script name, in the column `offset` from the side's end of the battlefield, on any free row.
 ICombatUnit* add_stack_at_side(Battle& battle, int side, int type, int count, int offset, bool summoned);
 void remove_unit(ICombatUnit* unit);
@@ -85,6 +86,8 @@ ICombatUnit* upgrade_for_combat(Battle& battle, ICombatArmy* army, ICombatUnit* 
 // At the end of the combat, the army counts the survivors of the creature `stand_in` as those of its stack `replaced`
 // (events/CombatHooks.cpp).
 void stands_in_for(ICreature* stand_in, ICreature* replaced);
+// The time the add creature command shows its stack at, 0 = the game's own (add_stack)
+void stack_appears_at(int time);
 // The unit plays one of its animations once ("happy"...).
 void play_animation(ICombatUnit* unit, const char* name);
 // The game's Guardian Angel effect of the army on this stack, from this time; returns when it ends
