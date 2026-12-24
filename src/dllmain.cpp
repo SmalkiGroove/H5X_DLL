@@ -13,6 +13,8 @@ EXTERN_DLL_EXPORT BOOL APIENTRY DllMain(HANDLE hModule, DWORD ul_reason_for_call
     {
         switch (ul_reason_for_call) {
         case DLL_PROCESS_ATTACH:
+            SkipIntro_apply();
+            break;
         case DLL_THREAD_ATTACH:
         case DLL_THREAD_DETACH:
         case DLL_PROCESS_DETACH:

@@ -15,6 +15,7 @@ void init_patches(pugi::xml_document& doc) {
     BattlefieldSize_init(doc);             // OK
     RemoveMapScriptCheck_init(doc);        // OK
     NetworkInterval_init(doc);             // OK
+    SkipIntro_init(doc);
     // RmgTeams_init(doc);                // disabled: teams still missing in game, to resume later
     
     ArcaneRenewalFix_init(doc);            // OK
