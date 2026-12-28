@@ -5,6 +5,8 @@ VisualStudioVersion = 16.0.32802.440
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "H5_DLL", "H5_DLL.vcxproj", "{D0DD5715-FDB0-4688-84B7-3562C2D932B2}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "H5X_Shader", "shader\H5X_Shader.vcxproj", "{7B1F0A52-6C1E-4D0B-9C55-3E0C7A9D41F6}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -21,6 +23,12 @@ Global
 		{D0DD5715-FDB0-4688-84B7-3562C2D932B2}.Release|x64.Build.0 = Release|x64
 		{D0DD5715-FDB0-4688-84B7-3562C2D932B2}.Release|x86.ActiveCfg = Release|Win32
 		{D0DD5715-FDB0-4688-84B7-3562C2D932B2}.Release|x86.Build.0 = Release|Win32
+		{7B1F0A52-6C1E-4D0B-9C55-3E0C7A9D41F6}.Debug|x86.ActiveCfg = Debug|Win32
+		{7B1F0A52-6C1E-4D0B-9C55-3E0C7A9D41F6}.Debug|x86.Build.0 = Debug|Win32
+		{7B1F0A52-6C1E-4D0B-9C55-3E0C7A9D41F6}.Release|x86.ActiveCfg = Release|Win32
+		{7B1F0A52-6C1E-4D0B-9C55-3E0C7A9D41F6}.Release|x86.Build.0 = Release|Win32
+		{7B1F0A52-6C1E-4D0B-9C55-3E0C7A9D41F6}.Debug|x64.ActiveCfg = Debug|Win32
+		{7B1F0A52-6C1E-4D0B-9C55-3E0C7A9D41F6}.Release|x64.ActiveCfg = Release|Win32
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -1,0 +1,2 @@
+// The default shader, used when there is no H5X_Shader.fx next to the DLL
+H5X_SHADER RCDATA "H5X_Shader.fx"

@@ -1,0 +1,352 @@
+#include <windows.h>
+#include <d3dcompiler.h>
+#include <math.h>
+#include <string>
+#include "SceneEffect.h"
+#include "Log.h"
+
+static const int TOGGLE_KEY = VK_F11;
+static const char* const SHADER_FILE = "H5X_Shader.fx";
+static const D3DFORMAT READABLE_DEPTH = (D3DFORMAT)MAKEFOURCC('I', 'N', 'T', 'Z');    // D24S8 a shader can read
+
+// Vertex shader constants of the game (rows of the matrix: x, y, depth, distance)
+static const UINT CAMERA_CONSTANT = 10, FOG_CONSTANT = 19;
+
+template <class T> static void release(T*& object) {
+    if (object) object->Release();
+    object = nullptr;
+}
+
+// ---------------------------------------------------------------- shaders
+
+static bool shader_file_time(FILETIME& time) {
+    char path[MAX_PATH];
+    path_next_to_dll(SHADER_FILE, path, MAX_PATH);
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (!GetFileAttributesExA(path, GetFileExInfoStandard, &data)) return false;
+    time = data.ftLastWriteTime;
+    return true;
+}
+
+static std::string read_shader_file() {
+    char path[MAX_PATH];
+    path_next_to_dll(SHADER_FILE, path, MAX_PATH);
+    std::string text;
+    HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return text;
+    DWORD size = GetFileSize(file, nullptr), read = 0;
+    text.resize(size);
+    if (!ReadFile(file, &text[0], size, &read, nullptr)) read = 0;
+    text.resize(read);
+    CloseHandle(file);
+    return text;
+}
+
+static std::string read_builtin_shader() {
+    HMODULE module = nullptr;
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       (LPCSTR)&read_builtin_shader, &module);
+    HRSRC resource = FindResourceA(module, "H5X_SHADER", (LPCSTR)RT_RCDATA);
+    if (!resource) return {};
+    return std::string((const char*)LockResource(LoadResource(module, resource)), SizeofResource(module, resource));
+}
+
+static ID3DBlob* compile(const std::string& source, const char* entry, const char* profile) {
+    static pD3DCompile d3d_compile = [] {
+        HMODULE compiler = LoadLibraryA("d3dcompiler_47.dll");
+        if (!compiler) shader_log("d3dcompiler_47.dll not found: no effect");
+        return compiler ? (pD3DCompile)GetProcAddress(compiler, "D3DCompile") : nullptr;
+    }();
+    if (!d3d_compile) return nullptr;
+    ID3DBlob *code = nullptr, *errors = nullptr;
+    HRESULT result = d3d_compile(source.data(), source.size(), SHADER_FILE, nullptr, nullptr, entry, profile,
+                                 D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
+    if (FAILED(result)) shader_log("%s: %s", entry, errors ? (const char*)errors->GetBufferPointer() : "compilation failed");
+    release(errors);
+    if (FAILED(result)) release(code);
+    return code;
+}
+
+// Compiles everything first: a shader file with an error leaves the current shaders in place
+bool SceneEffect::load_shaders() {
+    static const char* const entries[PASS_COUNT] = { "BrightPS", "DownsamplePS", "BlurPS", "OcclusionPS", "OcclusionBlurPS", "CompositePS" };
+    auto load = [this](const std::string& source) {
+        IDirect3DVertexShader9* new_vertex = nullptr;
+        IDirect3DPixelShader9* new_pixel[PASS_COUNT] = {};
+        bool ok = false;
+        if (ID3DBlob* code = compile(source, "FullscreenVS", "vs_3_0")) {
+            ok = SUCCEEDED(device->CreateVertexShader((const DWORD*)code->GetBufferPointer(), &new_vertex));
+            code->Release();
+        }
+        for (int i = 0; i < PASS_COUNT && ok; i++) {
+            ID3DBlob* code = compile(source, entries[i], "ps_3_0");
+            ok = code && SUCCEEDED(device->CreatePixelShader((const DWORD*)code->GetBufferPointer(), &new_pixel[i]));
+            release(code);
+        }
+        if (!ok) {
+            release(new_vertex);
+            for (auto& shader : new_pixel) release(shader);
+            return false;
+        }
+        release_shaders();
+        vertex_shader = new_vertex;
+        for (int i = 0; i < PASS_COUNT; i++) pixel_shaders[i] = new_pixel[i];
+        return true;
+    };
+
+    shaders_tried = true;
+    if (shader_file_time(file_time)) {
+        if (load(read_shader_file())) {
+            shader_log("%s loaded", SHADER_FILE);
+            return true;
+        }
+        shader_log("%s has errors: %s", SHADER_FILE, vertex_shader ? "keeping the previous one" : "using the built-in one");
+        if (vertex_shader) return true;
+    }
+    bool ok = load(read_builtin_shader());
+    shader_log(ok ? "built-in shader loaded" : "no usable shader: no effect");
+    return ok;
+}
+
+// ---------------------------------------------------------------- resources
+
+bool SceneEffect::create_target(Target& target, UINT width, UINT height, D3DFORMAT format) {
+    target.width = width;
+    target.height = height;
+    return SUCCEEDED(device->CreateTexture(width, height, 1, D3DUSAGE_RENDERTARGET, format, D3DPOOL_DEFAULT, &target.texture, nullptr))
+        && SUCCEEDED(target.texture->GetSurfaceLevel(0, &target.surface));
+}
+
+bool SceneEffect::create_targets(const D3DSURFACE_DESC& screen) {
+    release_targets();
+    screen_desc = screen;
+    auto part = [](UINT size, UINT divisor) { return max(size / divisor, 1u); };
+    UINT w4 = part(screen.Width, 4), h4 = part(screen.Height, 4), w16 = part(screen.Width, 16), h16 = part(screen.Height, 16);
+    bool ok = create_target(scene, screen.Width, screen.Height, screen.Format);
+    for (D3DFORMAT format : { D3DFMT_A16B16G16R16F, D3DFMT_A8R8G8B8 }) {
+        if (!ok) break;
+        for (Target* target : { &near_bloom, &near_temp, &wide_bloom, &wide_temp }) {
+            release(target->surface);
+            release(target->texture);
+        }
+        if (create_target(near_bloom, w4, h4, format) && create_target(near_temp, w4, h4, format)
+            && create_target(wide_bloom, w16, h16, format) && create_target(wide_temp, w16, h16, format)) break;
+        if (format == D3DFMT_A8R8G8B8) ok = false;
+    }
+    // red: light left, green: distance, for the blur to stop at the edges
+    UINT w2 = part(screen.Width, 2), h2 = part(screen.Height, 2);
+    ok = ok && create_target(occlusion, w2, h2, D3DFMT_G16R16F) && create_target(occlusion_temp, w2, h2, D3DFMT_G16R16F);
+    static const D3DVERTEXELEMENT9 elements[] = {
+        { 0, 0, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
+        { 0, 16, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 },
+        D3DDECL_END()
+    };
+    ok = ok && SUCCEEDED(device->CreateVertexDeclaration(elements, &vertex_format))
+            && SUCCEEDED(device->CreateStateBlock(D3DSBT_ALL, &saved_state));
+    shader_log("%ux%u, format %d, antialiasing %d: %s", screen.Width, screen.Height, screen.Format, screen.MultiSampleType,
+               ok ? "ready" : "could not create the textures, no effect");
+    if (!ok) release_targets();
+    targets_failed = !ok;
+    return ok;
+}
+
+void SceneEffect::release_targets() {
+    for (Target* target : { &scene, &near_bloom, &near_temp, &wide_bloom, &wide_temp, &occlusion, &occlusion_temp }) {
+        release(target->surface);
+        release(target->texture);
+    }
+    release(saved_state);
+    release(vertex_format);
+    targets_failed = false;
+}
+
+void SceneEffect::release_all() {
+    release_targets();
+    release_shaders();
+    release(depth_buffer.surface);
+    release(depth_buffer.texture);
+}
+
+void SceneEffect::before_reset() {
+    release_targets();
+    if (depth_buffer.surface) device->SetDepthStencilSurface(nullptr);
+    release(depth_buffer.surface);
+    release(depth_buffer.texture);
+    has_camera = false;
+}
+
+void SceneEffect::replace_depth_buffer() {
+    IDirect3DSurface9* depth = nullptr;
+    if (FAILED(device->GetDepthStencilSurface(&depth)) || !depth) return;
+    D3DSURFACE_DESC desc;
+    depth->GetDesc(&desc);
+    release(depth);
+    const char* problem = nullptr;
+    if (desc.MultiSampleType != D3DMULTISAMPLE_NONE) problem = "not available with antialiasing";
+    else if (FAILED(device->CreateTexture(desc.Width, desc.Height, 1, D3DUSAGE_DEPTHSTENCIL, READABLE_DEPTH, D3DPOOL_DEFAULT,
+                                          &depth_buffer.texture, nullptr))
+             || FAILED(depth_buffer.texture->GetSurfaceLevel(0, &depth_buffer.surface))
+             || FAILED(device->SetDepthStencilSurface(depth_buffer.surface))) {
+        problem = "not supported by the graphics card";
+        release(depth_buffer.surface);
+        release(depth_buffer.texture);
+    }
+    depth_buffer.width = desc.Width;
+    depth_buffer.height = desc.Height;
+    shader_log("depth effects, %ux%u: %s", desc.Width, desc.Height, problem ? problem : "ready");
+}
+
+void SceneEffect::on_vertex_constants(UINT start, const float* data, UINT count) {
+    if (start <= FOG_CONSTANT && start + count >= FOG_CONSTANT + 2) memcpy(fog, data + (FOG_CONSTANT - start) * 4, sizeof fog);
+    if (start > CAMERA_CONSTANT || start + count < CAMERA_CONSTANT + 4) return;
+
+    // The matrix is the camera placement times the projection: the distance row is the unit vector the camera looks
+    // along, which gives back the projection. The interface and the shadows use matrices without perspective.
+    const float (*rows)[4] = (const float (*)[4])(data + (CAMERA_CONSTANT - start) * 4);
+    auto dot = [&](int a, int b) { return rows[a][0] * rows[b][0] + rows[a][1] * rows[b][1] + rows[a][2] * rows[b][2]; };
+    if (fabsf(dot(3, 3) - 1.0f) > 0.01f) return;
+    float depth_scale = dot(2, 3), offset = rows[2][3] - depth_scale * rows[3][3];
+    float x = dot(0, 3), y = dot(1, 3), x_scale = dot(0, 0) - x * x, y_scale = dot(1, 1) - y * y;
+    if (depth_scale < 0.9f || offset >= 0 || x_scale <= 0 || y_scale <= 0) return;
+    projection[0] = sqrtf(x_scale);
+    projection[1] = sqrtf(y_scale);
+    projection[2] = depth_scale;
+    projection[3] = offset;
+    center[0] = x;
+    center[1] = y;
+    has_camera = true;
+}
+
+void SceneEffect::release_shaders() {
+    release(vertex_shader);
+    for (auto& shader : pixel_shaders) release(shader);
+}
+
+// ---------------------------------------------------------------- drawing
+
+void SceneEffect::set_states() {
+    static const DWORD states[][2] = {
+        { D3DRS_ZENABLE, D3DZB_FALSE }, { D3DRS_ZWRITEENABLE, FALSE }, { D3DRS_ALPHABLENDENABLE, FALSE },
+        { D3DRS_SEPARATEALPHABLENDENABLE, FALSE }, { D3DRS_ALPHATESTENABLE, FALSE }, { D3DRS_STENCILENABLE, FALSE },
+        { D3DRS_CULLMODE, D3DCULL_NONE }, { D3DRS_FILLMODE, D3DFILL_SOLID }, { D3DRS_FOGENABLE, FALSE },
+        { D3DRS_SCISSORTESTENABLE, FALSE }, { D3DRS_CLIPPLANEENABLE, 0 }, { D3DRS_SRGBWRITEENABLE, FALSE },
+        { D3DRS_MULTISAMPLEMASK, 0xFFFFFFFF }, { D3DRS_WRAP0, 0 },
+        { D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE },
+    };
+    for (auto& state : states) device->SetRenderState((D3DRENDERSTATETYPE)state[0], state[1]);
+    for (DWORD sampler = 0; sampler < 5; sampler++) {
+        device->SetSamplerState(sampler, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+        device->SetSamplerState(sampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+        D3DTEXTUREFILTERTYPE filter = sampler < 3 ? D3DTEXF_LINEAR : D3DTEXF_POINT;     // 3 and 4: depth, occlusion
+        device->SetSamplerState(sampler, D3DSAMP_MINFILTER, filter);
+        device->SetSamplerState(sampler, D3DSAMP_MAGFILTER, filter);
+        device->SetSamplerState(sampler, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+        device->SetSamplerState(sampler, D3DSAMP_MIPMAPLODBIAS, 0);
+        device->SetSamplerState(sampler, D3DSAMP_MAXMIPLEVEL, 0);
+        device->SetSamplerState(sampler, D3DSAMP_SRGBTEXTURE, FALSE);
+    }
+    device->SetVertexDeclaration(vertex_format);
+    device->SetVertexShader(vertex_shader);
+    device->SetStreamSourceFreq(0, 1);
+}
+
+void SceneEffect::draw(Pass pass, const Target& destination, const Target& source, float direction_x, float direction_y) {
+    device->SetRenderTarget(0, destination.surface);     // also sets the viewport to the whole target
+    device->SetTexture(0, source.texture);
+    device->SetPixelShader(pixel_shaders[pass]);
+    float constants[2][4] = {
+        { 1.0f / source.width, 1.0f / source.height, (float)destination.width, (float)destination.height },
+        { direction_x / source.width, direction_y / source.height, 0, 0 },
+    };
+    device->SetPixelShaderConstantF(0, constants[0], 2);
+    // Direct3D 9 pixel centers are at whole coordinates: shift by half a pixel
+    float x = 1.0f / destination.width, y = 1.0f / destination.height;
+    const float quad[4][6] = {
+        { -1 - x,  1 + y, 0, 1, 0, 0 }, { 1 - x,  1 + y, 0, 1, 1, 0 },
+        { -1 - x, -1 + y, 0, 1, 0, 1 }, { 1 - x, -1 + y, 0, 1, 1, 1 },
+    };
+    device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof quad[0]);
+}
+
+void SceneEffect::apply() {
+    if (!enabled || targets_failed) return;
+    if (!vertex_shader && (shaders_tried || !load_shaders())) return;
+
+    IDirect3DSurface9 *screen = nullptr, *render_target = nullptr, *depth = nullptr;
+    device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &screen);
+    device->GetRenderTarget(0, &render_target);
+    if (screen && screen == render_target) {
+        D3DSURFACE_DESC desc;
+        screen->GetDesc(&desc);
+        bool ready = scene.texture && desc.Width == screen_desc.Width && desc.Height == screen_desc.Height
+                  && desc.Format == screen_desc.Format && desc.MultiSampleType == screen_desc.MultiSampleType;
+        if ((ready || create_targets(desc)) && SUCCEEDED(saved_state->Capture())) {
+            HRESULT copied = device->StretchRect(screen, nullptr, scene.surface, nullptr, D3DTEXF_NONE);
+            if (SUCCEEDED(copied)) {
+                device->GetDepthStencilSurface(&depth);
+                device->SetDepthStencilSurface(nullptr);
+                set_states();
+                for (DWORD sampler = 1; sampler < 5; sampler++) device->SetTexture(sampler, nullptr);
+
+                // the depth buffer still holds the scene, when the game drew it with the one we gave
+                bool use_depth = has_camera && depth_buffer.surface && depth == depth_buffer.surface;
+                float constants[4][4] = {
+                    { projection[0], projection[1], projection[2], projection[3] },
+                    { center[0], center[1], use_depth ? 1.0f : 0.0f, 0 },
+                    { fog[0], fog[1], fog[2], fog[3] }, { fog[4], fog[5], fog[6], fog[7] },
+                };
+                device->SetPixelShaderConstantF(2, constants[0], 4);
+                if (use_depth) {
+                    device->SetTexture(3, depth_buffer.texture);
+                    draw(PASS_OCCLUSION, occlusion, scene);
+                    device->SetTexture(4, occlusion.texture);
+                    draw(PASS_OCCLUSION_BLUR, occlusion_temp, occlusion, 1, 0);
+                    device->SetTexture(4, occlusion_temp.texture);
+                    draw(PASS_OCCLUSION_BLUR, occlusion, occlusion_temp, 0, 1);
+                    device->SetTexture(4, occlusion.texture);
+                }
+                draw(PASS_BRIGHT, near_bloom, scene);
+                draw(PASS_BLUR, near_temp, near_bloom, 1, 0);
+                draw(PASS_BLUR, near_bloom, near_temp, 0, 1);
+                draw(PASS_DOWNSAMPLE, wide_bloom, near_bloom);
+                draw(PASS_BLUR, wide_temp, wide_bloom, 1, 0);
+                draw(PASS_BLUR, wide_bloom, wide_temp, 0, 1);
+
+                Target screen_target;
+                screen_target.surface = screen;
+                screen_target.width = desc.Width;
+                screen_target.height = desc.Height;
+                device->SetTexture(1, near_bloom.texture);
+                device->SetTexture(2, wide_bloom.texture);
+                draw(PASS_COMPOSITE, screen_target, scene);
+
+                device->SetDepthStencilSurface(depth);
+            }
+            saved_state->Apply();
+            if (first_apply) shader_log(SUCCEEDED(copied) ? has_camera && depth_buffer.surface && depth == depth_buffer.surface
+                                            ? "first frame drawn, with depth" : "first frame drawn, without depth" : "could not copy the screen (0x%08X)", copied);
+            first_apply = false;
+        }
+    }
+    release(depth);
+    release(render_target);
+    release(screen);
+}
+
+void SceneEffect::on_frame_end() {
+    DWORD process = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &process);
+    bool down = process == GetCurrentProcessId() && (GetAsyncKeyState(TOGGLE_KEY) & 0x8000);
+    if (down && !key_was_down) {
+        enabled = !enabled;
+        shader_log(enabled ? "effect on" : "effect off");
+    }
+    key_was_down = down;
+
+    DWORD now = GetTickCount();
+    if (shaders_tried && now - last_file_check > 1000) {
+        last_file_check = now;
+        FILETIME time;
+        if (shader_file_time(time) && CompareFileTime(&time, &file_time) != 0) load_shaders();
+    }
+}

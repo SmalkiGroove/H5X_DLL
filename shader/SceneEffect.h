@@ -1,0 +1,47 @@
+#pragma once
+#include <d3d9.h>
+
+// The full screen effect: copies the back buffer, computes the bloom, draws the graded image back.
+// All the device state it changes is restored.
+class SceneEffect {
+public:
+    explicit SceneEffect(IDirect3DDevice9* device) : device(device) {}
+    ~SceneEffect() { release_all(); }
+
+    void apply();
+    void before_reset();                          // video memory resources must be gone before a Reset
+    // Replaces the depth buffer of the device by a texture of the same size: the depth buffers the game creates can't
+    // be read by a shader. Called right after the device creation / reset, before the game asks for its depth buffer.
+    void replace_depth_buffer();
+    // Keeps the camera and the fog the game gives to its vertex shaders
+    void on_vertex_constants(UINT start, const float* data, UINT count);
+    void on_frame_end();                          // toggle key, shader file reload
+
+private:
+    struct Target { IDirect3DTexture9* texture = nullptr; IDirect3DSurface9* surface = nullptr; UINT width = 0, height = 0; };
+    enum Pass { PASS_BRIGHT, PASS_DOWNSAMPLE, PASS_BLUR, PASS_OCCLUSION, PASS_OCCLUSION_BLUR, PASS_COMPOSITE, PASS_COUNT };
+
+    bool create_targets(const D3DSURFACE_DESC& screen);
+    bool create_target(Target& target, UINT width, UINT height, D3DFORMAT format);
+    bool load_shaders();
+    void set_states();
+    void draw(Pass pass, const Target& destination, const Target& source, float direction_x = 0, float direction_y = 0);
+    void release_targets();
+    void release_shaders();
+    void release_all();
+
+    IDirect3DDevice9* device;
+    IDirect3DStateBlock9* saved_state = nullptr;
+    IDirect3DVertexShader9* vertex_shader = nullptr;
+    IDirect3DPixelShader9* pixel_shaders[PASS_COUNT] = {};
+    IDirect3DVertexDeclaration9* vertex_format = nullptr;
+    Target scene, near_bloom, near_temp, wide_bloom, wide_temp, occlusion, occlusion_temp;
+    Target depth_buffer;                          // not in the other ones: lives as long as the device settings
+    float projection[4] = {}, center[2] = {};     // x scale, y scale, depth = [2] + [3] / distance; screen center
+    float fog[8] = { 0, 1 };                      // visible part = [0] * distance + [1]; [4..6] color
+    bool has_camera = false;
+    D3DSURFACE_DESC screen_desc = {};
+    FILETIME file_time = {};
+    DWORD last_file_check = 0;
+    bool enabled = true, key_was_down = false, shaders_tried = false, targets_failed = false, first_apply = true;
+};
