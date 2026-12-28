@@ -224,5 +224,8 @@ void LuaRandom_init(pugi::xml_document& doc);
 void LuaCombatFunctions_init(pugi::xml_document& doc);
 void LuaCastAreaSpell_init(pugi::xml_document& doc);
 void LuaAdvmapFunctions_init(pugi::xml_document& doc);
+void PrimaryStatHooks_init(pugi::xml_document& doc);
+void AdventureHooks_init(pugi::xml_document& doc);
+void LearnGrants_init(pugi::xml_document& doc);
 
 void DiagnosticsMP_init(pugi::xml_document& doc);

@@ -3,6 +3,7 @@
 #include "types/Spells.h"
 #include "events/Events.h"
 #include "combat/CombatFeedback.h"
+#include "skills/WarriorsOfTheElements.h"
 
 // Zehir. Master of Elements: the hero casts Summon Elementals for free at the start of combat.
 
@@ -17,6 +18,12 @@ static void summon_elementals(Battle& battle, const HeroSide& own) {
 	cast_free(battle, own.hero_unit, SPELL_SUMMON_ELEMENTALS, nullptr);
 }
 
+// The elementals of the Warriors perks come twice
+static void more_elementals(MapHero& hero) {
+	if (hero.hero->has_spec(HERO_SPEC_MASTER_OF_ELEMENTS)) add_weekly_elementals(hero);
+}
+
 HERO(Zehir) {
+	events::on_new_week(when::specialization, more_elementals);
 	events::on_combat_start(when::specialization, summon_elementals);
 }

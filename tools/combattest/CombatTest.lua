@@ -14,17 +14,23 @@
 --   spells        { SPELL_*, ... }             spells taught to the hero (optional)
 --   levels        number of level ups (optional)
 --   stats         { {STAT_*, amount}, ... }    stat changes (optional)
+-- A scenario without enemy starts no battle: the adventure map effects are tested by ending turns, the hero's values are
+-- logged every day.
 
-TEST_SCENARIO = "inferno_heroes"
+TEST_SCENARIO = "adventure_magic"
 -- A hero brought next to the first one and used instead, "" = the player's own hero. build_map.py puts it in the reserve
 -- of player 1: rebuild the map after changing it, and play player 1. (Script names: Christian, Maeve,
 -- Orrin (Dougal), Laszlo, Sarge (Klaus), Axel (Freyda), GodricMP, RedHeavenHero06 (Gabrielle), Sovereign, Eruina,
 -- Nadaur, Jenova, Heam, Linaas, Diraya, Vinrael, Vaniel, Arniel, Wulfstan, Hangvul2, Brand, Egil, Skeggy, Vilma, Una, Grok,
 -- Deleb, Sheltem, Malustar, Agrael, Guarg, Ash, Gottai, Hero1 (Kragh), Hero7 (Haggash), Hero8 (Telsek), Hero9
 -- (Kilghan), Zouleika, KujinMP, Mokka, Boss1)
-TEST_HERO = "Grok"
-TEST_RESTART = not nil        -- start the scenario again after each battle
+TEST_HERO = ""
+TEST_BATTLES = 2              -- battles per launch: the scenario starts again until then
+TEST_BATTLES_FOUGHT = 0
 TEST_RESTART_DELAY = 25       -- adventure map steps (about 0.2 s each)
+-- The computer players neither move nor hire heroes before this day, so that they don't attack the hero under test.
+-- End turns past it to let them act (their fights go to H5.log, "Adventure: day N, combat result ...").
+TEST_AI_RELEASE_DAY = 10  -- the computer players stay put until then, long enough for the adventure skills
 
 -- the map script runs before the mod's constants (CREATURE_*, ...) are defined: build the table when needed
 function TestScenarios()
@@ -297,11 +303,61 @@ function TestScenarios()
 		levels = 10,
 		enemy = { {CREATURE_SKELETON, 150}, {CREATURE_WALKING_DEAD, 80}, {CREATURE_GOBLIN, 100} },
 	},
+	-- Adventure map skills, no battle. TEST_HERO = "" (or "Ranleth" with Dungeon: more Knowledge from Learning and
+	-- Intelligence). Level up to 9 after the skills: +1 Knowledge (Learning) and +1 Attack (Offense) from the level.
+	-- End turns: ore +1 each day (Geology); day 8: Reinforcement +1 Attack and Defense, Empiricism 500 + 5% experience,
+	-- Governance 1000 gold and 1 faction resource.
+	-- Also save, load and end turns again: nothing must be granted twice.
+	adventure = {
+		army = { {CREATURE_PEASANT, 10} },
+		skills = { SKILL_LEARNING, PERK_INTELLIGENCE, SKILL_OFFENCE, SKILL_COMBAT, PERK_REINFORCEMENT, PERK_EMPIRICISM,
+			SKILL_GOVERNANCE, PERK_GEOLOGY },
+		levels_after = 9,
+	},
+	-- Second batch: at the start a random spell per magic school rank, a Ballista and a First Aid Tent; a spell from
+	-- Spiritism and one every two levels; +10 mana each day; day 8: 12 Fire Elementals join.
+	adventure_magic = {
+		army = { {CREATURE_PEASANT, 10} },
+		skills = { SKILL_DESTRUCTIVE_MAGIC, PERK_DESTRUCTION_LEARNING, SKILL_WARFARE, PERK_BALLISTICS, PERK_ANATOMY,
+			SKILL_NATURAL_MAGIC, PERK_WARRIORS_OF_THE_MAGMA, SKILL_SPIRITISM },
+		levels_after = 6,
+	},
+	-- After-combat skills, the battle restarts after each fight (H5.log "Adventure: <hero> won a combat").
+	-- Leadership: about 30% of the Skeletons leave in a caravan (15% doubled by Charisma). War Path and Onslaught:
+	-- next battle bonuses (right-click the hero), 500 movement after the first win of the day. Spoils of War: a minor
+	-- artifact at the 10th victory. Tale Tellers needs a second hero.
+	after_combat = {
+		army = { {CREATURE_PEASANT, 200}, {CREATURE_ARCHER, 20} },
+		skills = { SKILL_LEADERSHIP, SKILL_LEADERSHIP, PERK_CHARISMA, PERK_TALETELLERS, SKILL_LOGISTICS,
+			SKILL_LOGISTICS, PERK_SPOILS_OF_WAR, PERK_WAR_PATH, SKILL_TRAINING, PERK_ONSLAUGHT },
+		enemy = { {CREATURE_SKELETON, 100} },
+	},
+	-- Despotism, pick Haven for player 1 (War Policy: Peasant recruits in the town, with their dwelling built): Devotion
+	-- gives experience for the losses, Battle Wrath +2 Attack and Initiative next battle, Despotism a bonus on the highest
+	-- attribute.
+	despotism = {
+		army = { {CREATURE_PEASANT, 1500} },
+		skills = { SKILL_DESPOTISM, SKILL_DESPOTISM, PERK_DEVOTION, PERK_BATTLE_WRATH, PERK_WAR_POLICY },
+		enemy = { {CREATURE_SKELETON, 300}, {CREATURE_WALKING_DEAD, 100} },
+		haven_dwelling = not nil,      -- build the Peasant dwelling in the player's town and log its recruits
+	},
 }
 end
 
 function TestLog(text)
 	print("[CombatTest] "..text)
+end
+
+-- enable = nil holds the computer players still, not nil lets them act again
+function TestSetAI(enable)
+	for player = 1,8 do
+		if not IsHumanPlayer(player) then
+			for i,hero in GetPlayerHeroes(player) do EnableHeroAI(hero, enable) end
+			for i,town in GetObjectNamesByType("TOWN") do
+				if GetObjectOwner(town) == player then EnableAIHeroHiring(player, town, enable) end
+			end
+		end
+	end
 end
 
 function TestFindHero()
@@ -326,6 +382,15 @@ function TestDeployHero(hero)
 	if IsHeroAlive(TEST_HERO) then return TEST_HERO end
 	TestLog("cannot deploy "..TEST_HERO..", using "..hero)
 	return hero
+end
+
+-- the player's Haven towns
+function TestHavenTowns(hero)
+	local towns, n = {}, 0
+	for i,town in GetObjectNamesByType("TOWN_HEAVEN") do
+		if GetObjectOwner(town) == GetObjectOwner(hero) then n = n + 1 towns[n] = town end
+	end
+	return towns, n
 end
 
 function TestSetupHero(hero, sc)
@@ -359,6 +424,20 @@ function TestSetupHero(hero, sc)
 	end
 	if sc.war_machines then
 		for i,wm in sc.war_machines do GiveHeroWarMachine(hero, wm) end
+	end
+	-- after a restart only the army and the war machines are restored: giving a skill again would hand out its one time
+	-- bonuses again
+	if TEST_SETUP_DONE then return end
+	TEST_SETUP_DONE = not nil
+	if sc.haven_dwelling then
+		local towns, n = TestHavenTowns(hero)
+		if n == 0 then TestLog("pick Haven for player 1: no Haven town") end
+		for i,town in towns do
+			if GetTownBuildingLevel(town, TOWN_BUILDING_DWELLING_1) == 0 then
+				UpgradeTownBuilding(town, TOWN_BUILDING_DWELLING_1)
+				sleep(2)
+			end
+		end
 	end
 	if sc.levels then
 		for i = 1,sc.levels do LevelUpHero(hero) sleep(1) end
@@ -415,14 +494,72 @@ function TestRun()
 	if not hero then TestLog("no hero found for a human player") return end
 	hero = TestDeployHero(hero)
 	TestLog("scenario "..TEST_SCENARIO.." with hero "..hero)
-	TestSetupHero(hero, sc)
-	TestStartBattle(hero, sc)
+	if sc.enemy then
+		TestSetupHero(hero, sc)
+		TestLogHero("before battle", hero)
+		TestStartBattle(hero, sc)
+	else
+		TestLogHero("before", hero)
+		TestSetupHero(hero, sc)
+		TestLogHero("skills given", hero)
+		-- a level up asked while a level up window is open is lost: ask again until the level is reached
+		local target = GetHeroLevel(hero) + (sc.levels_after or 0)
+		while GetHeroLevel(hero) < target do LevelUpHero(hero) sleep(10) end
+		TestWatchDays(hero)
+	end
+end
+
+function TestLogHero(when, hero)
+	TestLog(when..": day "..GetDate(DAY)..", level "..GetHeroLevel(hero)..
+		", attack "..GetHeroStat(hero, STAT_ATTACK)..", defense "..GetHeroStat(hero, STAT_DEFENCE)..
+		", spellpower "..GetHeroStat(hero, STAT_SPELL_POWER)..", knowledge "..GetHeroStat(hero, STAT_KNOWLEDGE)..
+		", experience "..GetHeroStat(hero, STAT_EXPERIENCE)..", mana "..GetHeroStat(hero, STAT_MANA_POINTS)..
+		", movement "..GetHeroStat(hero, STAT_MOVE_POINTS)..
+		", ore "..GetPlayerResource(GetObjectOwner(hero), ORE)..", gold "..GetPlayerResource(GetObjectOwner(hero), GOLD))
+	local spells, army = "", ""
+	for tier,list in SPELLS_BY_TIER do
+		for i,spell in list do
+			if KnowHeroSpell(hero, spell) then spells = spells.." "..spell end
+		end
+	end
+	local slots = GetHeroArmy(hero)
+	for i = 1,7 do
+		if slots[i] and slots[i] ~= 0 then army = army.." "..slots[i].." x"..GetHeroCreatures(hero, slots[i])..";" end
+	end
+	TestLog("  spells:"..spells)
+	TestLog("  army:"..army)
+	local sc = TestScenarios()[TEST_SCENARIO]
+	if sc and sc.haven_dwelling then
+		for i,town in TestHavenTowns(hero) do
+			TestLog("  Peasants to recruit in "..town..": "..GetObjectDwellingCreatures(town, CREATURE_PEASANT))
+		end
+	end
+end
+
+function TestWatchDays(hero)
+	local day = 0
+	while IsHeroAlive(hero) do
+		if GetDate(DAY) ~= day then
+			-- the game and the scripts apply the new day first
+			sleep(10)
+			day = GetDate(DAY)
+			TestLogHero("values", hero)
+			if day < TEST_AI_RELEASE_DAY then
+				TestSetAI(nil)
+			elseif day == TEST_AI_RELEASE_DAY then
+				TestSetAI(not nil)
+				TestLog("computer players released")
+			end
+		end
+		sleep(5)
+	end
 end
 
 function TestMain()
 	LogThreadError("TestMain")
 	-- wait for the mod's startup (scripts, hero initialization, starting armies)
 	while not (Init and HEROES and InitializeArmy) do sleep(5) end
+	TestSetAI(nil)
 	sleep(40)
 	TestHookResults()
 	TestRun()
@@ -431,7 +568,10 @@ end
 function TestAfterCombat()
 	LogThreadError("TestAfterCombat")
 	sleep(TEST_RESTART_DELAY)
-	TestRun()
+	local hero = TestFindHero()
+	if hero then TestLogHero("after combat", TestDeployHero(hero)) end
+	TEST_BATTLES_FOUGHT = TEST_BATTLES_FOUGHT + 1
+	if TEST_BATTLES_FOUGHT < TEST_BATTLES then TestRun() end
 end
 
 -- run after the mod's own combat results handler (registered by name, so redefining it is enough)
@@ -440,7 +580,7 @@ function TestHookResults()
 		TEST_OLD_RESULTS_HANDLER = CombatResultsHandler
 		function CombatResultsHandler(combatIndex)
 			TEST_OLD_RESULTS_HANDLER(combatIndex)
-			if TEST_RESTART then startThread(TestAfterCombat) end
+			startThread(TestAfterCombat)
 		end
 	end
 end

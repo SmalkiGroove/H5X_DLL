@@ -1,5 +1,6 @@
 #pragma once
 
+#include "adventure/AdventureActions.h"
 #include "combat/CombatActions.h"
 #include <map>
 #include <string>
@@ -13,7 +14,8 @@
 //     HERO(Gabrielle) { events::on_dive(when::specialization, sky_rider); }
 //
 // Combat events happen inside the engine's combat simulation, which every machine executes: act on the units directly
-// (combat/CombatActions.h).
+// (combat/CombatActions.h). Adventure map events happen inside the world simulation, the same way: act on the hero and
+// its player directly (adventure/AdventureActions.h).
 
 // Effects of the same moment run lowest first; add to a value to run after another effect of the same group
 namespace when {
@@ -34,6 +36,24 @@ namespace events {
 	typedef bool (*EndCheckHandler)(Battle& battle);
 	typedef void (*UnitSetupHandler)(ICombatUnit* unit);
 	typedef void (*EquipHandler)(IHero* hero);
+	typedef void (*MapHandler)(MapHero& hero);
+	typedef void (*SkillHandler)(MapHero& hero, int mastery);
+
+	// The resources a day brings to a player
+	struct Income {
+		int amounts[7] = {};
+		bool new_week = false;       // the day starts a week (never day 1)
+		void add(Resource resource, int amount) { amounts[resource] += amount; }
+	};
+	typedef void (*IncomeHandler)(MapHero& hero, Income& income);
+
+	// A finished combat, seen by one of its two heroes (own = the hero's side)
+	struct CombatEnd {
+		const CombatResultSide& own;
+		const CombatResultSide& enemy;
+		bool won;
+	};
+	typedef void (*CombatEndHandler)(MapHero& hero, const CombatEnd& combat);
 
 	// Combat start: once for the battle, or once for each side with a hero (attacker first)
 	void on_battle_start(int order, BattleHandler handler);
@@ -55,6 +75,23 @@ namespace events {
 	void on_unit_setup(int order, UnitSetupHandler handler);
 	// The equipment of a hero changed
 	void on_equip(int order, EquipHandler handler);
+
+	// Adventure map. A day or a week starts (never day 1): once for each hero of each player, garrisons included. All the
+	// week effects run before the day ones.
+	void on_new_day(int order, MapHandler handler);
+	void on_new_week(int order, MapHandler handler);
+	// The daily income of a player: once for each of its heroes, garrisons included, before the day's other effects. The
+	// game pays it and lists it under "Abilities" in the resource tooltip. It also computes it when a map starts, only to
+	// show it, so a handler only reads the game. None in duel mode.
+	void on_income(int order, IncomeHandler handler);
+	// The game applies a skill of a hero: a starting skill, a skill learnt or a new rank of it. It may run again for a skill
+	// already applied (Learning, at each level up): a one time grant is remembered with hero.save.
+	void on_skill(int skill, int order, SkillHandler handler);
+	// A hero gained a level (hero.level() is the new one)
+	void on_level_up(int order, MapHandler handler);
+	// A combat is over, its losses, experience and loot applied: once for each of its heroes still on the map, the winner
+	// first. None in duel mode.
+	void on_after_combat(int order, CombatEndHandler handler);
 
 	void clear_at_combat_start(void (*clear)(void* state), void* state);
 

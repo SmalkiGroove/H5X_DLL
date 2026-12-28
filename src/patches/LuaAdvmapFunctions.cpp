@@ -1,6 +1,6 @@
 #include "pch.h"
 #include "LuaScript.h"
-#include "structs/AdvMap.h"
+#include "adventure/AdventureActions.h"
 
 // LUA: H5X ADVENTURE MAP SCRIPT FUNCTIONS
 // The advmap context's pointer to the tutorial helper table (0x00F3E004, IsTutorialItemEnabled ... IsTutorialEnabled,
@@ -114,10 +114,6 @@ static DwellingCmdCtorFn dwelling_cmd_ctor = (DwellingCmdCtorFn)0x005D5090;
 static const int creature_id_count = 999;           // 0x00ACB380
 static const int dwelling_delta_limit = 0x40000000;
 
-static bool engine_object_alive(int* object) {      // 0x004E9280
-	return object && !engine_object_released(object);
-}
-
 int __fastcall lua_AddObjectDwellingCreatures(int* state) {
 	if (!state) return 0;
 	const char* function = "AddObjectDwellingCreatures";
@@ -175,17 +171,7 @@ static IHero** player_heroes_range[2];
 
 // Map heroes, then the garrison heroes of the player's towns. Returns a vector header {begin, end}.
 static IHero*** __fastcall player_heroes_with_garrisons(IPlayer* player) {
-	IHero** end;
-	IHero** begin = player->heroes(&end);
-	player_heroes.assign(begin, end);
-	ITown** towns_end;
-	for (ITown** town = player->towns(&towns_end); town != towns_end; ++town) {
-		if (!engine_object_alive((int*)*town)) continue;
-		IHero* hero = (*town)->garrison_hero();
-		if (!engine_object_alive((int*)hero)) continue;
-		if (std::find(player_heroes.begin(), player_heroes.end(), hero) == player_heroes.end())
-			player_heroes.push_back(hero);
-	}
+	player_heroes = heroes_of(player);
 	player_heroes_range[0] = player_heroes.data();
 	player_heroes_range[1] = player_heroes.data() + player_heroes.size();
 	return player_heroes_range;

@@ -3,6 +3,7 @@
 #include "structs/Combat.h"
 #include <string>
 #include <vector>
+#include "types/WarMachines.h"
 
 // What the combat effects read and do. They run inside the engine's combat simulation (events/CombatHooks.cpp), which
 // every machine executes, so they act on the units directly: no script command is posted, and random picks use the
@@ -144,7 +145,6 @@ const int TOWN_INFERNO = 8;
 ICombatStack* combat_stack_of(ICombatUnit* unit);
 // The war machine of the side, nullptr without one.
 ICombatUnit* side_war_machine(ICombatArmy* army, int type);
-const int WAR_MACHINE_FIRST_AID_TENT = 3;
 // The ballista of the side, nullptr without one.
 ICombatUnit* side_ballista(ICombatArmy* army);
 // An enemy stands next to the unit: a shooter cannot shoot then.

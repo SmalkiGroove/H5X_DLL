@@ -16,4 +16,9 @@ namespace events {
 	bool fire_combat_end_check(Battle& battle);
 	void fire_unit_setup(ICombatUnit* unit);
 	void fire_equip(IHero* hero);
+	void fire_new_day(IWorld* world);
+	void fire_income(IWorld* world);
+	void fire_level_up(MapHero& hero);
+	void fire_after_combat(IWorld* world, const CombatResult& result);
+	void fire_skill(MapHero& hero, int skill, int mastery);
 }

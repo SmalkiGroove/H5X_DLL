@@ -143,6 +143,9 @@ void init_patches(pugi::xml_document& doc) {
     CombatHooks_init(doc);
     FinishCheckHooks_init(doc);
     ScreenHooks_init(doc);
+    PrimaryStatHooks_init(doc);
+    AdventureHooks_init(doc);
+    LearnGrants_init(doc);
 	StaffOfTheSaint_init(doc);             // OK
 	BarbarianCape_init(doc);               // OK
     RangersArmor_init(doc);                // OK

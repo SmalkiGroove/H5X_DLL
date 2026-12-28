@@ -230,6 +230,11 @@ struct ListAbilityQuery {
 };
 
 namespace stats {
+	// Primary stats of a hero, added to the game's totals: computed on every read, so nothing is saved
+	extern StatEvent<HeroStat> primary_attack;           // flat
+	extern StatEvent<HeroStat> primary_defense;          // flat
+	extern StatEvent<HeroStat> primary_spellpower;       // flat
+	extern StatEvent<HeroStat> primary_knowledge;        // flat
 	extern StatEvent<CreatureStat> creature_attack;      // percent, then flat
 	extern StatEvent<CreatureStat> creature_defense;     // percent, then flat
 	extern StatEvent<HeroStat> hero_morale;              // flat

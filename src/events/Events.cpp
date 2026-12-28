@@ -37,6 +37,14 @@ static events::Handlers<events::DiveHandler> dives;
 static events::Handlers<events::EndCheckHandler> end_checks;
 static events::Handlers<events::UnitSetupHandler> unit_setups;
 static events::Handlers<events::EquipHandler> equips;
+static events::Handlers<events::MapHandler> new_days;
+static events::Handlers<events::MapHandler> new_weeks;
+static events::Handlers<events::IncomeHandler> incomes;
+static events::Handlers<events::MapHandler> level_ups;
+
+struct SkillEntry { int skill; events::SkillHandler handler; };
+static events::Handlers<SkillEntry> skill_handlers;
+static events::Handlers<events::CombatEndHandler> combat_end_handlers;
 
 static std::map<std::string, int> starting_army[2];    // per side: 0 attacker, 1 defender
 
@@ -74,6 +82,12 @@ namespace events {
 	void on_combat_end_check(int order, EndCheckHandler handler) { end_checks.add(order, handler); }
 	void on_unit_setup(int order, UnitSetupHandler handler) { unit_setups.add(order, handler); }
 	void on_equip(int order, EquipHandler handler) { equips.add(order, handler); }
+	void on_new_day(int order, MapHandler handler) { new_days.add(order, handler); }
+	void on_new_week(int order, MapHandler handler) { new_weeks.add(order, handler); }
+	void on_income(int order, IncomeHandler handler) { incomes.add(order, handler); }
+	void on_level_up(int order, MapHandler handler) { level_ups.add(order, handler); }
+	void on_skill(int skill, int order, SkillHandler handler) { skill_handlers.add(order, { skill, handler }); }
+	void on_after_combat(int order, CombatEndHandler handler) { combat_end_handlers.add(order, handler); }
 
 	void clear_at_combat_start(void (*clear)(void*), void* state) {
 		clears().push_back({ clear, state });
@@ -152,6 +166,79 @@ namespace events {
 
 	void fire_equip(IHero* hero) {
 		for (const auto& entry : equips.list) entry.handler(hero);
+	}
+
+	void fire_level_up(MapHero& hero) {
+		for (const auto& entry : level_ups.list) entry.handler(hero);
+	}
+
+	void fire_after_combat(IWorld* world, const CombatResult& result) {
+		if (duel_mode(world) || result.sides[1] - result.sides[0] != 2) return;
+		for (int index = 0; index < 2; index++) {
+			const CombatResultSide& own = result.sides[0][index];
+			if (!own.has_hero() || own.player < 1 || own.player > 8) continue;
+			IPlayer* player = world->player(own.player);
+			if (!engine_object_alive((int*)player)) continue;
+			std::string name(own.hero_name[0], own.hero_name[1]);
+			CombatEnd combat = { own, result.sides[0][1 - index], index == 0 };
+			for (IHero* candidate : heroes_of(player)) {
+				const char** script_name = candidate->script_name();
+				if (name != std::string(script_name[0], script_name[1])) continue;
+				MapHero hero = { candidate, world };
+				writeLog(INFO, "Adventure: " + name + (combat.won ? " won a combat" : " lost a combat"));
+				for (const auto& entry : combat_end_handlers.list) entry.handler(hero, combat);
+				break;
+			}
+		}
+	}
+
+	void fire_new_day(IWorld* world) {
+		// The duel mode has its own rules and no days
+		if (duel_mode(world)) return;
+		std::vector<MapHero> heroes;
+		for (int id = 1; id <= 8; id++) {
+			IPlayer* player = world->player(id);
+			if (!engine_object_alive((int*)player) || !player->is_active()) continue;
+			for (IHero* hero : heroes_of(player)) heroes.push_back({ hero, world });
+		}
+		bool new_week = world->days_passed() % 7 == 0;
+		writeLog(INFO, "Adventure: day " + std::to_string(world->days_passed() + 1) + (new_week ? ", new week, " : ", ")
+			+ std::to_string(heroes.size()) + " heroes");
+		if (new_week) {
+			for (MapHero& hero : heroes) {
+				for (const auto& entry : new_weeks.list) entry.handler(hero);
+			}
+		}
+		for (MapHero& hero : heroes) {
+			for (const auto& entry : new_days.list) entry.handler(hero);
+		}
+	}
+
+	void fire_income(IWorld* world) {
+		if (duel_mode(world)) return;
+		int days = world->days_passed();
+		for (int id = 1; id <= 8; id++) {
+			IPlayer* player = world->player(id);
+			if (!engine_object_alive((int*)player) || !player->is_active()) continue;
+			Income income;
+			income.new_week = days > 0 && days % 7 == 0;
+			for (IHero* candidate : heroes_of(player)) {
+				MapHero hero = { candidate, world };
+				for (const auto& entry : incomes.list) entry.handler(hero, income);
+			}
+			std::string list;
+			for (int i = 0; i < 7; i++) list += " " + std::to_string(income.amounts[i]);
+			if (list == " 0 0 0 0 0 0 0") continue;
+			player->add_income(income.amounts);
+			writeLog(INFO, "Adventure: income from abilities of player " + std::to_string(id) + ":" + list);
+		}
+	}
+
+	void fire_skill(MapHero& hero, int skill, int mastery) {
+		if (mastery <= 0) return;
+		for (const auto& entry : skill_handlers.list) {
+			if (entry.handler.skill == skill) entry.handler.handler(hero, mastery);
+		}
 	}
 }
 

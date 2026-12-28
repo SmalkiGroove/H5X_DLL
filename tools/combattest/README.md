@@ -12,14 +12,17 @@ spells, native `AbilityRoutines` …) without playing the adventure map.
    It writes `H5X_CombatTest.h5m` into `G:\__H5__\H5Xdev\Maps` and `G:\__H5__\heroes-expansion\maps`.
 2. Start H5X, single player, map `H5X_CombatTest`, play as **player 1** (human). Any other human slot works too:
    the script takes the first hero of the first human player.
-3. About 10 s after the map opens the battle starts. When it ends, the scenario restarts after a short pause
-   (`TEST_RESTART`). Do not retreat: the hero would leave the map.
+3. About 10 s after the map opens the battle starts. When it ends, the scenario starts again after a short pause,
+   until `TEST_BATTLES` (2) battles have
+   been fought. Do not retreat: the hero would leave the map.
 4. Read `bin\H5.log` (DLL patches, `Effects: ... files registered`, `BallistaCommander: ...`, `CombatActions: ...`) and the game console / `Documents\...\Logs` for
    `[CombatTest]` lines.
 
+The computer players neither move nor hire heroes until day `TEST_AI_RELEASE_DAY` (10).
+
 ## Scenarios
 
-Set `TEST_SCENARIO` at the top of `CombatTest.lua` (`ballista`, `treant`, `both`, `genji`, `war`, `axe`, `summon`, `moon`, `dragon`, `sentinel`: pick Haven for player 1, `skills`, `imbue`: pick Preserve, `angel`: pick Haven, `stats` and `spirit`: attack and defense, `morale` and `orcs`: morale (`TEST_HERO = "Sovereign"`), `luck`, `inferno` and `dragonsbane`: luck (`TEST_HERO = "Eruina"`), `creature`: speed, health and initiative, `haven`: pick Haven and set `TEST_HERO`, `preserve`: pick Preserve and set `TEST_HERO`, `fortress`: pick Fortress and set `TEST_HERO`, `academy`: pick Academy and set `TEST_HERO`, `dungeon`: pick Dungeon and set `TEST_HERO`, `necropolis`: pick Necropolis and set `TEST_HERO`, `inferno_heroes`: pick Inferno and set `TEST_HERO`, `stronghold`: pick Stronghold and set `TEST_HERO`, `boss`: `TEST_HERO = "Boss1"`) or add one to `TestScenarios()`:
+Set `TEST_SCENARIO` at the top of `CombatTest.lua` (`ballista`, `treant`, `both`, `genji`, `war`, `axe`, `summon`, `moon`, `dragon`, `sentinel`: pick Haven for player 1, `skills`, `imbue`: pick Preserve, `angel`: pick Haven, `stats` and `spirit`: attack and defense, `morale` and `orcs`: morale (`TEST_HERO = "Sovereign"`), `luck`, `inferno` and `dragonsbane`: luck (`TEST_HERO = "Eruina"`), `creature`: speed, health and initiative, `haven`: pick Haven and set `TEST_HERO`, `preserve`: pick Preserve and set `TEST_HERO`, `fortress`: pick Fortress and set `TEST_HERO`, `academy`: pick Academy and set `TEST_HERO`, `dungeon`: pick Dungeon and set `TEST_HERO`, `necropolis`: pick Necropolis and set `TEST_HERO`, `inferno_heroes`: pick Inferno and set `TEST_HERO`, `stronghold`: pick Stronghold and set `TEST_HERO`, `boss`: `TEST_HERO = "Boss1"`, `adventure` and `adventure_magic`: no battle, adventure map skills: end turns and read the daily values, `after_combat` and `despotism`: after-combat skills, pick Haven for `despotism`) or add one to `TestScenarios()`:
 army, neutral enemy stacks (1 to 4), war machines, artifacts, skills, spells, level ups, stat changes.
 
 ## How it works

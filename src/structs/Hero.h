@@ -7,9 +7,20 @@
 #include "structs/CombatUnit.h"
 #include "types/Functions.h"
 
+typedef void(__thiscall* SetHeroValue)(int*, int);
+typedef void(__thiscall* AddExperience)(int*, int, int*);
+
+enum {
+	Hero_vtable_addr = 0x00E7E484
+};
+
+typedef char(__thiscall* AddArmyStack)(int*, int*, int);
+typedef void(__thiscall* GiveBattleBonus)(int*, int*, int, int);
+typedef int(__thiscall* GetMoveLimit)(int*, int);
+
 struct Hero_vtable {
-	int* call_0;
-	int* call_4;
+	GetPtr get_player; // 0x00 (0) - 0x00B5ACA0, returns [this+0x128]: the owning IPlayer (AdvMap.h), nullptr without one
+	GetInt get_mana; // 0x04 (4) - current mana [this+0x13C]
 	GetInt get_luck_raw; // 0x08 (8) - 0x00B4CA10, unclamped, base + has_skill(SKILL_LUCK) bonus
 	GetInt get_morale_raw; // 0x0C (12) - 0x00B4CAE0, unclamped, base + has_skill(SKILL_LEADERSHIP) bonus
 	GetInt get_attack; // 0x10 (16) - 0x00B4CC50, total, clamped >= 0
@@ -26,7 +37,7 @@ struct Hero_vtable {
 	int* call_60;
 	int* call_64;
 	int* call_68;
-	int* call_72;
+	GetPtr get_army; // 0x48 (72) - 0x00B5A9A0, returns the hero's army (IArmy, Creature.h)
 	int* call_76;
 	int* call_80;
 	int* call_84;
@@ -34,9 +45,9 @@ struct Hero_vtable {
 	int* call_92;
 	int* call_96;
 	int* call_100;
-	int* call_104;
+	HasValue give_war_machine; // 0x68 (104) - arg = war machine ID (1 ballista, 2 catapult, 3 first aid tent, 4 ammo cart)
 	int* call_108;
-	int* call_112;
+	HasValue has_war_machine; // 0x70 (112) - arg = war machine ID, char
 	GetPtr get_inventory; // 0x74 (116)
 	GetPtr get_backpack; // 0x78 (120)
 	int* call_124;
@@ -69,11 +80,11 @@ struct Hero_vtable {
 	int* learn_spell; // 0xE8 (232) - 0x00B54720, thiscall(spell ID, flag), returns bool (al, newly learned): func_HeroLearnSpell(CHero = this - 0x1C, spell, no source, flag), the permanent learn path (Mage Guild); flag != 0 also lists the spell in [this+0x2F4], shown in the spellbook without the school mastery (the check is slot 0x158), as for perk spells
 	int* add_sourced_spell; // 0xEC (236) - 0x00B54740, thiscall(spell ID, source perk): func_HeroLearnSpell(CHero, spell, perk, 0) (mass / empowered versions granted by a perk)
 	int* call_240;
-	int* call_244;
-	int* call_248;
+	GetInt get_move_points; // 0xF4 (244) - movement points left
+	GetMoveLimit get_max_move_points; // 0xF8 (248) - thiscall(get_move_limit_arg()), the day's movement points
 	int* call_252;
-	int* call_256;
-	int* call_260;
+	SetHeroValue set_move_points; // 0x100 (256) - set by the command of ChangeHeroStat(STAT_MOVE_POINTS)
+	GetInt get_move_limit_arg; // 0x104 (260) - argument of get_max_move_points
 	int* call_264;
 	int* call_268;
 	int* call_272;
@@ -82,8 +93,8 @@ struct Hero_vtable {
 	int* call_284;
 	int* call_288;
 	int* call_292;
-	int* call_296;
-	GetInt get_mana_points; // 0x12C (300) - 0x00AF8160, returns [this+0x140]
+	SetHeroValue set_mana; // 0x128 (296) - 0x00B5AA60, sets the current mana [this+0x13C] (may exceed the maximum)
+	GetInt get_mana_points; // 0x12C (300) - 0x00AF8160, returns [this+0x140]: the maximum mana, as cached (new day, knowledge gained)
 	CheckValue get_max_mana; // 0x130 (304) - 0x00B4C8F0, arg = knowledge, applies Intelligence bonus
 	int* call_308;
 	int* call_312;
@@ -110,10 +121,10 @@ struct Hero_vtable {
 	int* is_perk_learnable; // 0x18C (396)
 	CheckValue has_hero_spec; // 0x190 (400) - 0x00B4B5A0, compares arg to [this+0x8C]
 	GetInt get_hero_spec; // 0x194 (404) - 0x00B4B5C0, returns [this+0x8C]
-	int* call_408;
-	int* call_412;
+	AddExperience add_experience; // 0x198 (408) - 0x00B50220, thiscall(amount, IWorld): adds experience (up to the level cap) with its flying sign
+	CheckValue experience_gain; // 0x19C (412) - 0x00B4BBB0, arg = base amount: the amount with the hero's experience bonuses
 	int* call_416;
-	int* call_420;
+	GetInt get_experience; // 0x1A4 (420) - [this+0x60]
 	int* call_424;
 	int* call_428;
 	int* call_432;
@@ -212,6 +223,32 @@ struct Hero_vtable {
 	int* call_804;
 	CheckValue get_artifact_set_count; // 0x328 (808) - 0x00B5AD70, arg = set ID, equipped pieces of the set (vector at [this+0x264])
 	GetPtr get_artifact_sets; // 0x32C (812) - 0x00B5AC20, returns &[this+0x24C]: set piece counter, 0x00B09FD0 thiscall(set ID, equipped only) -> pieces
+	int* call_816;
+	int* call_820;
+	int* call_824;
+	int* call_828;
+	int* call_832;
+	int* call_836;
+	int* call_840;
+	int* call_844;
+	int* call_848;
+	int* call_852;
+	int* call_856;
+	int* call_860;
+	int* call_864;
+	int* call_868;
+	int* call_872;
+	int* call_876;
+	int* call_880;
+	int* call_884;
+	AddArmyStack add_stack; // 0x378 (888) - 0x00B540E0, thiscall(army stack, slot or -1) -> bool: the stack joins the army
+	int* call_892;
+	int* call_896;
+	int* call_900;
+	int* call_904;
+	int* call_908;
+	int* call_912;
+	GiveBattleBonus give_battle_bonus; // 0x394 (916) - 0x00B52F60, thiscall(world, bonus, value): until the hero's next battle
 };
 
 struct IHero {
@@ -271,6 +308,57 @@ struct IHero {
 	}
 	int level() {
 		return instance->get_level((int*)this);
+	}
+	int* army() {
+		return instance->get_army((int*)this);
+	}
+	bool has_war_machine(int war_machine) {
+		return instance->has_war_machine((int*)this, war_machine) != 0;
+	}
+	void give_war_machine(int war_machine) {
+		instance->give_war_machine((int*)this, war_machine);
+	}
+	// The stack joins the army (create it with the world's creature factory)
+	bool add_stack(int* stack) {
+		return instance->add_stack((int*)this, stack, -1) != 0;
+	}
+	int move_points() {
+		return instance->get_move_points((int*)this);
+	}
+	int max_move_points() {
+		return instance->get_max_move_points((int*)this, instance->get_move_limit_arg((int*)this));
+	}
+	void set_move_points(int value) {
+		instance->set_move_points((int*)this, value);
+	}
+	// A bonus lasting until the hero's next battle is over (BattleBonus, adventure/AdventureActions.h)
+	void give_battle_bonus(int* world, int bonus, int value) {
+		instance->give_battle_bonus((int*)this, world, bonus, value);
+	}
+	// The hero's own random generator (the engine draws its grants from it), IRandomGenerator (Combat.h)
+	int* random_generator() {
+		return *(int**)((char*)this + 0x184);
+	}
+	// Owning player (IPlayer, AdvMap.h), nullptr without one
+	int* player() {
+		return instance->get_player((int*)this);
+	}
+	int current_mana() {
+		return instance->get_mana((int*)this);
+	}
+	// The maximum mana the game keeps for the hero
+	int* max_mana_cache() {
+		return (int*)this + 0x140 / 4;
+	}
+	void set_current_mana(int value) {
+		instance->set_mana((int*)this, value);
+	}
+	int experience() {
+		return instance->get_experience((int*)this);
+	}
+	// Gains experience like the game's own grants: the hero's bonuses apply, with the flying sign and the level ups
+	void gain_experience(int amount, int* world) {
+		instance->add_experience((int*)this, instance->experience_gain((int*)this, amount), world);
 	}
 	// Script name as an engine string {begin, end, capacity end}
 	const char** script_name() {

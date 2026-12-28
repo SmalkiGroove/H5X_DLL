@@ -11,7 +11,6 @@
 // Summon columns: the offset from the hero's end of the battlefield (the Lua SummonCreatureSideOffset)
 static const int first_column = 2;
 static const int last_column = 15;
-static const int WAR_MACHINE_BALLISTA = 1;
 
 struct EngineString { const char* begin; const char* end; const char* capacity; };
 

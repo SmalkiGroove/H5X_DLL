@@ -203,6 +203,7 @@
     <ClCompile Include="src\patches\DragonFlameTongue.cpp" />
     <ClCompile Include="src\patches\ChainHitCount.cpp" />
     <ClCompile Include="src\patches\ColdDeath.cpp" />
+    <ClCompile Include="src\adventure\AdventureActions.cpp" />
     <ClCompile Include="src\combat\CombatActions.cpp" />
     <ClCompile Include="src\combat\CombatFeedback.cpp" />
     <ClCompile Include="src\events\*.cpp" />
@@ -237,6 +238,7 @@
     <ClCompile Include="src\patches\LuaScript.cpp" />
     <ClCompile Include="src\patches\LuaCombatFunctions.cpp" />
     <ClCompile Include="src\patches\LuaCastAreaSpell.cpp" />
+    <ClCompile Include="src\patches\LearnGrants.cpp" />
     <ClCompile Include="src\patches\LuaAdvmapFunctions.cpp" />
     <ClCompile Include="src\patches\DiagnosticsMP.cpp" />
     <ClCompile Include="src\patches\RemoveMapScriptCheck.cpp" />
