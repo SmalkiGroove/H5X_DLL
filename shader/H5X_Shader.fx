@@ -1,4 +1,5 @@
-// H5X scene shader, "warm fantasy" look: ambient occlusion, bloom, color grading, sharpening, haze, light vignette.
+// H5X scene shader, "warm fantasy" look: ambient occlusion, bloom, color grading, sharpening, haze, light shafts, a look
+// for each terrain and town, light vignette.
 // Applied to the 3D scene only, the interface is drawn after it.
 //
 // Edit and save this file while the game runs: it is reloaded within a second. Errors go to H5X_Shader.log and the
@@ -14,11 +15,68 @@
 // Ambient occlusion: soft shadows in corners and where things touch the ground. Needs the game's antialiasing off
 #define AO_STRENGTH       1.00                       // 0 = none, 1 = strong
 #define AO_RADIUS         0.055                      // size of the shadows, part of the screen height
+#define AO_LARGEST        3.0                        // in the world (a map tile is 2)
+#define AO_LARGEST_TOWN   1.1                        // towns are seen from far, with small buildings: no wide smears
 #define AO_COLOR          float3(0.16, 0.11, 0.12)   // of the darkest shadows, warm
 
 // Haze: strengthens the fog of the map, where it has one
 #define HAZE              0.18                       // 0 = none
 #define HAZE_TINT         float3(1.04, 1.00, 0.92)
+
+// Light shafts: sunlight falling through the air, and brighter spots where it reaches the ground. They come from the side
+// of the sun, but always lean across the view: the camera often looks the same way as the sun, which would hide them.
+// LOOKS sets how much of them each place gets
+#define SHAFTS            1.00                       // 0 = none
+#define SHAFT_HEIGHT      16.0                       // where they start above the ground (a map tile is 2)
+#define SHAFT_SPACING     13.0                       // between them; the width follows
+#define SHAFT_SPOTS       0.35                       // light added on the ground where they land
+#define SHAFT_TINT        float3(1.00, 0.90, 0.70)   // on top of the color of the sun
+
+// The look of each place, on top of the settings above: { mid and light tones, how much of the golden tints it keeps },
+// { shadows, saturation }, { color of the distant haze, amount }, { exposure, contrast to add, glow, light shafts }.
+// Where several terrains are visible, their looks are mixed
+#define PLACE_LOOKS       1.00                       // 0 = the same look everywhere
+static const float4 LOOKS[18][4] = {
+    // menus and other screens
+    { float4(1.00, 1.00, 1.00, 1.00), float4(1.00, 1.00, 1.00, 1.00), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.00, 1.00, 0.0) },
+    // terrains: grass
+    { float4(1.00, 1.02, 0.95, 1.00), float4(1.00, 1.00, 1.00, 1.04), float4(0.95, 0.88, 0.70, 0.11), float4(1.00, 0.00, 1.00, 1.0) },
+    // dirt
+    { float4(1.04, 1.00, 0.95, 1.00), float4(1.02, 0.98, 0.95, 0.94), float4(0.78, 0.68, 0.54, 0.17), float4(1.00, 0.03, 1.00, 0.8) },
+    // sand
+    { float4(1.09, 1.02, 0.84, 1.00), float4(1.09, 0.96, 0.86, 1.00), float4(1.00, 0.86, 0.62, 0.28), float4(1.03, 0.03, 1.10, 0.9) },
+    // snow
+    { float4(0.91, 1.00, 1.14, 0.15), float4(0.84, 0.96, 1.27, 0.88), float4(0.80, 0.89, 1.00, 0.28), float4(1.03, 0.06, 1.00, 0.7) },
+    // lava
+    { float4(1.13, 0.96, 0.86, 0.80), float4(1.20, 0.86, 0.82, 1.08), float4(0.62, 0.22, 0.10, 0.28), float4(0.98, 0.11, 1.35, 0.3) },
+    // subterranean
+    { float4(0.91, 0.96, 1.14, 0.35), float4(0.86, 0.91, 1.27, 0.94), float4(0.20, 0.22, 0.38, 0.31), float4(1.00, 0.06, 1.20, 0.0) },
+    // dwarven mines
+    { float4(1.11, 1.00, 0.82, 1.00), float4(0.93, 0.91, 1.16, 1.04), float4(0.42, 0.26, 0.14, 0.22), float4(1.00, 0.07, 1.25, 0.0) },
+    // taiga
+    { float4(1.00, 1.04, 0.95, 0.60), float4(0.89, 1.00, 1.09, 0.92), float4(0.70, 0.78, 0.80, 0.25), float4(1.00, 0.04, 0.95, 0.7) },
+    // wasteland
+    { float4(1.07, 0.98, 0.87, 1.00), float4(1.05, 0.95, 0.89, 0.85), float4(0.85, 0.65, 0.45, 0.28), float4(1.00, 0.06, 1.00, 0.7) },
+    // towns: Haven
+    { float4(1.04, 1.00, 0.95, 1.00), float4(1.00, 0.98, 1.04, 1.03), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.00, 1.05, 0.0) },
+    // Preserve
+    { float4(0.96, 1.05, 0.93, 0.70), float4(0.89, 1.04, 1.04, 1.08), float4(0.90, 0.85, 0.75, 0.00), float4(1.02, 0.03, 1.15, 0.0) },
+    // Academy
+    { float4(1.05, 1.00, 0.93, 0.90), float4(0.95, 0.98, 1.13, 1.03), float4(0.90, 0.85, 0.75, 0.00), float4(1.02, 0.00, 1.10, 0.0) },
+    // Dungeon
+    { float4(1.00, 0.93, 1.13, 0.20), float4(0.96, 0.87, 1.23, 1.08), float4(0.90, 0.85, 0.75, 0.00), float4(1.02, 0.03, 1.30, 0.0) },
+    // Necropolis
+    { float4(0.89, 1.07, 0.95, 0.10), float4(0.86, 1.04, 1.05, 0.79), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.08, 1.00, 0.0) },
+    // Inferno
+    { float4(1.06, 0.99, 0.88, 0.60), float4(1.05, 0.92, 0.95, 1.00), float4(0.90, 0.85, 0.75, 0.00), float4(0.99, 0.08, 1.30, 0.0) },
+    // Fortress
+    { float4(1.07, 1.00, 0.89, 0.80), float4(0.89, 0.95, 1.16, 1.00), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.06, 1.20, 0.0) },
+    // Stronghold
+    { float4(1.09, 1.00, 0.87, 1.00), float4(1.05, 0.96, 0.91, 0.97), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.04, 1.00, 0.0) },
+};
+
+// Edge smoothing (replaces the antialiasing of the game, which turns the contact shadows off)
+#define EDGE_SMOOTHING    0.75                       // of the single pixels and thin lines, 0 = no smoothing at all
 
 // Sharpening
 #define SHARPEN           0.22                       // 0 = none, 1 = strong
@@ -42,6 +100,10 @@
 // Vignette: darker corners
 #define VIGNETTE          0.20                       // 0 = none
 
+// Read when the game starts only. They replace the settings of the game, 0 = keeps its own
+#define TEXTURE_FILTER    16                         // sharpness of the ground and models seen at an angle: 2, 4, 8 or 16
+#define SHADOW_SIZE       2048                       // detail of the cast shadows: 1024 or 2048 (4096 loses the ones of buildings)
+
 // ---------------------------------------------------------------- inputs
 
 sampler2D Source : register(s0);
@@ -55,14 +117,38 @@ float4 Projection : register(c2);   // x scale, y scale, depth = z + w / distanc
 float4 View : register(c3);         // screen center, 1 when the depth can be used
 float4 Fog : register(c4);          // visible part = x * distance + y
 float4 FogColor : register(c5);
+sampler2D Shafts : register(s5);        // red: light in the air, green: distance
+float4 CameraPosition : register(c6);   // in the world, z up; w: distance of the ground at the screen center, 0 without
+float4 CameraRight : register(c7);      // w: height of the ground
+float4 CameraUp : register(c8);         // w: time, seconds
+float4 CameraForward : register(c9);    // w: 1 in a town
+float4 Sunlight : register(c10);        // direction of the light shafts; w: 1 when there are some
+float4 SunColor : register(c11);        // brightest channel at 1; w: strength of the sun, 1 in daylight
+float4 PlaceParts[5] : register(c0);    // vertex shader: part of each line of LOOKS
+
+// The look of the place shown, the same for all the pixels
+struct Look
+{
+    float4 light : TEXCOORD1, dark : TEXCOORD2, haze : TEXCOORD3, tone : TEXCOORD4;
+};
 
 static const float3 LUMA = float3(0.299, 0.587, 0.114);
 
 void FullscreenVS(float4 position : POSITION, float2 uv : TEXCOORD0,
-                  out float4 out_position : POSITION, out float2 out_uv : TEXCOORD0)
+                  out float4 out_position : POSITION, out float2 out_uv : TEXCOORD0, out Look look)
 {
     out_position = position;
     out_uv = uv;
+    float4 sums[4] = { (float4)0, (float4)0, (float4)0, (float4)0 };
+    for (int place = 0; place < 18; place++)
+    {
+        float part = PlaceParts[place / 4][place % 4];
+        for (int i = 0; i < 4; i++) sums[i] += lerp(LOOKS[0][i], LOOKS[place][i], PLACE_LOOKS) * part;
+    }
+    look.light = sums[0];
+    look.dark = sums[1];
+    look.haze = sums[2];
+    look.tone = sums[3];
 }
 
 // ---------------------------------------------------------------- bloom
@@ -142,13 +228,14 @@ float4 OcclusionPS(float2 uv : TEXCOORD0) : COLOR
 
     // points on a spiral around the pixel, turned differently for each pixel: the blur removes the pattern
     float turn = frac(52.9829189 * frac(dot(floor(uv * Sizes.zw), float2(0.06711056, 0.00583715)))) * 6.2831853;
-    float radius = AO_RADIUS * 2.0 / Projection.y * here.z;
+    float radius = min(AO_RADIUS * 2.0 / Projection.y * here.z, CameraForward.w > 0 ? AO_LARGEST_TOWN : AO_LARGEST);
+    float on_screen = radius * Projection.y / (2.0 * here.z);
     float hidden = 0;
     for (int i = 0; i < AO_SAMPLES; i++)
     {
         float part = (i + 0.5) / AO_SAMPLES;
         float angle = turn + i * 2.3999632;
-        float2 offset = float2(cos(angle) * Projection.x / Projection.y, sin(angle)) * sqrt(part) * AO_RADIUS;
+        float2 offset = float2(cos(angle) * Projection.x / Projection.y, sin(angle)) * sqrt(part) * on_screen;
         float3 other = position_at(uv + offset) - here;
         float size = length(other) + 0.0001;
         // how high the point is above the surface, less for the far ones: a model doesn't darken what is far behind it
@@ -186,6 +273,71 @@ float occlusion_at(float2 uv, float away)
     return sum / weights;
 }
 
+// ---------------------------------------------------------------- light shafts
+
+float3 ray_at(float2 uv)
+{
+    float2 on_screen = (float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0) - View.xy) / Projection.xy;
+    return CameraForward.xyz + CameraRight.xyz * on_screen.x + CameraUp.xyz * on_screen.y;
+}
+
+// One shaft in some of the squares of a grid on the ground, each with its place, width and slow rhythm
+float shaft_grid(float2 p, float seed)
+{
+    float2 square = floor(p);
+    float4 random = frac(sin(dot(square, float2(12.9898, 78.233)) + seed) * float4(43758.5453, 22578.1459, 19642.349, 31415.927));
+    float width = lerp(0.10, 0.24, random.z);
+    float edge = saturate(1.0 - length(p - square - 0.25 - random.xy * 0.5) / width);
+    return edge * edge * (3.0 - 2.0 * edge) * smoothstep(0.35, 0.85, 0.5 + 0.5 * sin(CameraUp.w * 0.12 + random.w * 6.2831853));
+}
+
+// How much sunlight passes at a point: the same all along the direction of the shafts
+float sunlight_at(float3 place)
+{
+    float2 p = (place.xy - Sunlight.xy / Sunlight.z * (place.z - CameraRight.w)) / SHAFT_SPACING;
+    return saturate(shaft_grid(p, 1.0) + shaft_grid(float2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) * 1.7 + 0.37, 5.0) * 0.7);
+}
+
+#define SHAFT_STEPS 20
+
+// Sunlight crossed between the eye and the ground
+float4 ShaftsPS(float2 uv : TEXCOORD0) : COLOR
+{
+    float away = distance_at(uv);
+    float3 ray = ray_at(uv);
+    float top = CameraRight.w + SHAFT_HEIGHT;
+    // from where the ray enters the lit layer of air to what it reaches
+    float from = ray.z < -0.001 ? max((top - CameraPosition.z) / ray.z, 0.0) : 0.0;
+    float to = min(away, CameraPosition.w * 2.5);
+    float sum = 0;
+    float turn = frac(52.9829189 * frac(dot(floor(uv * Sizes.zw), float2(0.06711056, 0.00583715))));
+    if (Sunlight.w > 0 && to > from)
+    {
+        for (int i = 0; i < SHAFT_STEPS; i++)
+        {
+            float3 place = CameraPosition.xyz + ray * lerp(from, to, (i + turn) / SHAFT_STEPS);
+            float height = (place.z - CameraRight.w) / SHAFT_HEIGHT;
+            sum += sunlight_at(place) * saturate(1.0 - height) * saturate(height * 4.0 + 0.5);
+        }
+        sum *= (to - from) / SHAFT_STEPS / SHAFT_SPACING * 3.0;
+    }
+    return float4(sum, away, 0, 1);
+}
+
+// Half size to full size, without crossing the edges of the models
+float shafts_at(float2 uv, float away)
+{
+    float sum = 0, weights = 0;
+    for (int i = 0; i < 4; i++)
+    {
+        float2 other = tex2Dlod(Shafts, float4(uv + Sizes.xy * (float2(i % 2, i / 2) * 2.0 - 1.0), 0, 0)).rg;
+        float weight = 1.0 / (0.002 + abs(other.g - away) / away);
+        sum += other.r * weight;
+        weights += weight;
+    }
+    return sum / weights;
+}
+
 // ---------------------------------------------------------------- final image
 
 // Raises the local contrast of the brightness, within the range of the neighbor pixels: no halos
@@ -216,30 +368,33 @@ float scene_brightness()
     return smoothstep(BRIGHT_FROM, BRIGHT_TO, sum / 16.0);
 }
 
-float3 graded(float3 color, float bright)
+float3 graded(float3 color, float bright, Look look)
 {
-    color = saturate(color * lerp(EXPOSURE, 1.0, bright));
-    color = lerp(color, color * color * (3.0 - 2.0 * color), CONTRAST);
+    color = saturate(color * lerp(EXPOSURE, 1.0, bright) * look.tone.x);
+    color = lerp(color, color * color * (3.0 - 2.0 * color), CONTRAST + look.tone.y);
 
     float level = dot(color, LUMA);
     float shadows = 1.0 - smoothstep(0.0, 0.45, level);
     float highlights = smoothstep(0.50, 1.0, level);
     float3 tint = lerp(lerp(MIDTONE_TINT, SHADOW_TINT, shadows), HIGHLIGHT_TINT, highlights);
-    color *= lerp(tint, 1.0, bright * BRIGHT_LESS_GOLD);
+    color *= lerp(1.0, tint, (1.0 - bright * BRIGHT_LESS_GOLD) * lerp(look.light.w, 1.0, shadows));
+    color *= lerp(look.light.rgb, look.dark.rgb, shadows);
 
     // what the green has over both other channels goes partly to the red
     float green = max(color.g - max(color.r, color.b), 0.0);
-    color += float3(0.95, -0.25, 0.0) * green * GREEN_WARMTH * 2.0;
+    color += float3(0.95, -0.25, 0.0) * green * GREEN_WARMTH * look.light.w * 2.0;
 
     level = dot(color, LUMA);
     float saturation = max(color.r, max(color.g, color.b)) - min(color.r, min(color.g, color.b));
-    return lerp(level.xxx, color, 1.0 + VIBRANCE * (1.0 - saturate(saturation * 1.4)));
+    return lerp(level.xxx, color, look.dark.w + VIBRANCE * (1.0 - saturate(saturation * 1.4)));
 }
 
-float4 CompositePS(float2 uv : TEXCOORD0) : COLOR
+float4 CompositePS(float2 uv : TEXCOORD0, Look look) : COLOR
 {
     float3 color = sharpened(uv);
-    float haze = 0;
+    float haze = 0, shafts = 0, distant = 0;
+    // the unexplored parts of the map are drawn in black: no light nor haze there, it would show what they hide
+    float explored = saturate(max(color.r, max(color.g, color.b)) * 8.0 - 0.1);
     if (View.z > 0)
     {
         float away = distance_at(uv);
@@ -248,12 +403,22 @@ float4 CompositePS(float2 uv : TEXCOORD0) : COLOR
         color *= lerp(AO_COLOR, 1.0, light);
         haze = tex2Dlod(DepthBuffer, float4(uv, 0, 0)).r >= SKY ? 0.0 : sqrt(haze) * HAZE;
         color = lerp(color, FogColor.rgb * HAZE_TINT, haze);
+
+        if (Sunlight.w > 0)
+        {
+            float amount = look.tone.w * SHAFTS * SunColor.w * light;
+            shafts = shafts_at(uv, away) * amount * explored;
+            color *= 1.0 + sunlight_at(CameraPosition.xyz + ray_at(uv) * away) * amount * SHAFT_SPOTS;
+        }
+        if (CameraPosition.w > 0) distant = saturate((away / CameraPosition.w - 0.85) * 0.8) * explored;
     }
     float bright = scene_brightness();
-    color = lerp(color, graded(color, bright), STRENGTH);
+    color = lerp(color, graded(color, bright, look), STRENGTH);
+    color = lerp(color, look.haze.rgb, distant * look.haze.w);
+    color = 1.0 - (1.0 - saturate(color)) * (1.0 - saturate(shafts * SunColor.rgb * SHAFT_TINT));
 
     float3 glow = tex2D(NearBloom, uv).rgb * 0.55 + tex2D(WideBloom, uv).rgb * 0.75;
-    glow = saturate(glow * lerp(BLOOM_TINT, 1.0, bright * BRIGHT_LESS_GOLD) * BLOOM_STRENGTH * (1.0 - bright * BRIGHT_LESS_GLOW));
+    glow = saturate(glow * lerp(BLOOM_TINT, 1.0, bright * BRIGHT_LESS_GOLD) * BLOOM_STRENGTH * look.tone.z * (1.0 - bright * BRIGHT_LESS_GLOW));
     color = 1.0 - (1.0 - saturate(color)) * (1.0 - glow);       // never burns out
 
     float2 from_center = (uv - 0.5) * float2(1.0, 0.85);
@@ -262,4 +427,73 @@ float4 CompositePS(float2 uv : TEXCOORD0) : COLOR
     // a little noise below one color step hides banding in the sky
     float noise = frac(52.9829189 * frac(dot(uv * Sizes.zw, float2(0.06711056, 0.00583715))));
     return float4(color + (noise - 0.5) / 255.0, 1);
+}
+
+// ---------------------------------------------------------------- edge smoothing
+
+float level_at(float2 uv)
+{
+    return dot(tex2Dlod(Source, float4(uv, 0, 0)).rgb, LUMA);
+}
+
+// Finds the edge a pixel is on, follows it to both ends, and moves the pixel towards the other side of the edge as much
+// as a slanted line would cover it (the FXAA method)
+float4 SmoothPS(float2 uv : TEXCOORD0) : COLOR
+{
+    float3 color = tex2Dlod(Source, float4(uv, 0, 0)).rgb;
+    float2 pixel = Sizes.xy;
+    float here = dot(color, LUMA);
+    float up = level_at(uv - float2(0, pixel.y)), down = level_at(uv + float2(0, pixel.y));
+    float left = level_at(uv - float2(pixel.x, 0)), right = level_at(uv + float2(pixel.x, 0));
+    float highest = max(here, max(max(up, down), max(left, right)));
+    float lowest = min(here, min(min(up, down), min(left, right)));
+    float range = highest - lowest;
+    if (EDGE_SMOOTHING > 0 && range > max(0.045, highest * 0.14))
+    {
+        float up_left = level_at(uv - pixel), down_right = level_at(uv + pixel);
+        float up_right = level_at(uv + float2(pixel.x, -pixel.y)), down_left = level_at(uv + float2(-pixel.x, pixel.y));
+        float across_rows = abs(up_left + down_left - 2 * left) + 2 * abs(up + down - 2 * here) + abs(up_right + down_right - 2 * right);
+        float across_columns = abs(up_left + up_right - 2 * up) + 2 * abs(left + right - 2 * here) + abs(down_left + down_right - 2 * down);
+        bool horizontal = across_rows >= across_columns;
+
+        // the side of the pixel the edge is on
+        float before = horizontal ? up : left, after = horizontal ? down : right;
+        bool is_before = abs(before - here) >= abs(after - here);
+        float2 to_edge = horizontal ? float2(0, pixel.y) : float2(pixel.x, 0);
+        if (is_before) to_edge = -to_edge;
+        float other = is_before ? before : after;
+        float middle = (here + other) * 0.5, slope = abs(other - here) * 0.25;
+
+        // both ends of the edge, sampled between the two sides
+        float2 along = horizontal ? float2(pixel.x, 0) : float2(0, pixel.y);
+        float2 start = uv + to_edge * 0.5;
+        float length_back = 0, length_ahead = 0, back = 0, ahead = 0;
+        bool found_back = false, found_ahead = false;
+        for (int i = 0; i < 9; i++)
+        {
+            float step_size = i < 3 ? 1.0 : i < 6 ? 2.0 : 4.0;
+            if (!found_back)
+            {
+                length_back += step_size;
+                back = level_at(start - along * length_back) - middle;
+                found_back = abs(back) >= slope;
+            }
+            if (!found_ahead)
+            {
+                length_ahead += step_size;
+                ahead = level_at(start + along * length_ahead) - middle;
+                found_ahead = abs(ahead) >= slope;
+            }
+        }
+        float nearest = min(length_back, length_ahead);
+        float end = length_back < length_ahead ? back : ahead;
+        float move = (end < 0) != (here - middle < 0) ? 0.5 - nearest / (length_back + length_ahead) : 0;
+
+        // lone pixels and thin lines, which have no edge to follow
+        float around = ((up + down + left + right) * 2 + up_left + up_right + down_left + down_right) / 12.0;
+        float lone = smoothstep(0, 1, saturate(abs(around - here) / range));
+        move = max(move, lone * lone * EDGE_SMOOTHING);
+        color = tex2Dlod(Source, float4(uv + to_edge * move, 0, 0)).rgb;
+    }
+    return float4(color, 1);
 }

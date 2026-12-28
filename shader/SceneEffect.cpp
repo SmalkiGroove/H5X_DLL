@@ -51,6 +51,14 @@ static std::string read_builtin_shader() {
     return std::string((const char*)LockResource(LoadResource(module, resource)), SizeofResource(module, resource));
 }
 
+float shader_setting(const char* name) {
+    std::string text = read_shader_file();
+    if (text.empty()) text = read_builtin_shader();
+    std::string define = std::string("#define ") + name + " ";
+    size_t at = text.find(define);
+    return at == std::string::npos ? 0.0f : (float)atof(text.c_str() + at + define.size());
+}
+
 static ID3DBlob* compile(const std::string& source, const char* entry, const char* profile) {
     static pD3DCompile d3d_compile = [] {
         HMODULE compiler = LoadLibraryA("d3dcompiler_47.dll");
@@ -69,7 +77,7 @@ static ID3DBlob* compile(const std::string& source, const char* entry, const cha
 
 // Compiles everything first: a shader file with an error leaves the current shaders in place
 bool SceneEffect::load_shaders() {
-    static const char* const entries[PASS_COUNT] = { "BrightPS", "DownsamplePS", "BlurPS", "OcclusionPS", "OcclusionBlurPS", "CompositePS" };
+    static const char* const entries[PASS_COUNT] = { "BrightPS", "DownsamplePS", "BlurPS", "OcclusionPS", "OcclusionBlurPS", "ShaftsPS", "CompositePS", "SmoothPS" };
     auto load = [this](const std::string& source) {
         IDirect3DVertexShader9* new_vertex = nullptr;
         IDirect3DPixelShader9* new_pixel[PASS_COUNT] = {};
@@ -122,7 +130,8 @@ bool SceneEffect::create_targets(const D3DSURFACE_DESC& screen) {
     screen_desc = screen;
     auto part = [](UINT size, UINT divisor) { return max(size / divisor, 1u); };
     UINT w4 = part(screen.Width, 4), h4 = part(screen.Height, 4), w16 = part(screen.Width, 16), h16 = part(screen.Height, 16);
-    bool ok = create_target(scene, screen.Width, screen.Height, screen.Format);
+    bool ok = create_target(scene, screen.Width, screen.Height, screen.Format)
+           && create_target(graded, screen.Width, screen.Height, screen.Format);
     for (D3DFORMAT format : { D3DFMT_A16B16G16R16F, D3DFMT_A8R8G8B8 }) {
         if (!ok) break;
         for (Target* target : { &near_bloom, &near_temp, &wide_bloom, &wide_temp }) {
@@ -135,7 +144,8 @@ bool SceneEffect::create_targets(const D3DSURFACE_DESC& screen) {
     }
     // red: light left, green: distance, for the blur to stop at the edges
     UINT w2 = part(screen.Width, 2), h2 = part(screen.Height, 2);
-    ok = ok && create_target(occlusion, w2, h2, D3DFMT_G16R16F) && create_target(occlusion_temp, w2, h2, D3DFMT_G16R16F);
+    ok = ok && create_target(occlusion, w2, h2, D3DFMT_G16R16F) && create_target(occlusion_temp, w2, h2, D3DFMT_G16R16F)
+            && create_target(shafts, w2, h2, D3DFMT_G16R16F);
     static const D3DVERTEXELEMENT9 elements[] = {
         { 0, 0, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
         { 0, 16, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 },
@@ -151,7 +161,7 @@ bool SceneEffect::create_targets(const D3DSURFACE_DESC& screen) {
 }
 
 void SceneEffect::release_targets() {
-    for (Target* target : { &scene, &near_bloom, &near_temp, &wide_bloom, &wide_temp, &occlusion, &occlusion_temp }) {
+    for (Target* target : { &scene, &graded, &near_bloom, &near_temp, &wide_bloom, &wide_temp, &occlusion, &occlusion_temp, &shafts }) {
         release(target->surface);
         release(target->texture);
     }
@@ -214,6 +224,18 @@ void SceneEffect::on_vertex_constants(UINT start, const float* data, UINT count)
     projection[3] = offset;
     center[0] = x;
     center[1] = y;
+
+    // Its placement in the world: the rows without the projection are the directions of the camera
+    camera.scale[0] = projection[0], camera.scale[1] = projection[1];
+    camera.center[0] = x, camera.center[1] = y;
+    float side = (rows[0][3] - x * rows[3][3]) / projection[0], above = (rows[1][3] - y * rows[3][3]) / projection[1];
+    for (int i = 0; i < 3; i++) {
+        camera.forward[i] = rows[3][i];
+        camera.right[i] = (rows[0][i] - x * rows[3][i]) / projection[0];
+        camera.up[i] = (rows[1][i] - y * rows[3][i]) / projection[1];
+    }
+    for (int i = 0; i < 3; i++)
+        camera.position[i] = -(camera.right[i] * side + camera.up[i] * above + camera.forward[i] * rows[3][3]);
     has_camera = true;
 }
 
@@ -234,10 +256,10 @@ void SceneEffect::set_states() {
         { D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE },
     };
     for (auto& state : states) device->SetRenderState((D3DRENDERSTATETYPE)state[0], state[1]);
-    for (DWORD sampler = 0; sampler < 5; sampler++) {
+    for (DWORD sampler = 0; sampler < 6; sampler++) {
         device->SetSamplerState(sampler, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
         device->SetSamplerState(sampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
-        D3DTEXTUREFILTERTYPE filter = sampler < 3 ? D3DTEXF_LINEAR : D3DTEXF_POINT;     // 3 and 4: depth, occlusion
+        D3DTEXTUREFILTERTYPE filter = sampler < 3 ? D3DTEXF_LINEAR : D3DTEXF_POINT;     // 3 to 5: depth, occlusion, shafts
         device->SetSamplerState(sampler, D3DSAMP_MINFILTER, filter);
         device->SetSamplerState(sampler, D3DSAMP_MAGFILTER, filter);
         device->SetSamplerState(sampler, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
@@ -268,6 +290,38 @@ void SceneEffect::draw(Pass pass, const Target& destination, const Target& sourc
     device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof quad[0]);
 }
 
+// Constants of the look of the place and of the light shafts
+void SceneEffect::set_place(bool use_depth) {
+    const GameScene& place = read_game_scene(camera);
+    float parts[(PLACE_COUNT + 3) / 4][4] = {};
+    memcpy(parts, place.places, sizeof place.places);
+    device->SetVertexShaderConstantF(0, parts[0], ARRAYSIZE(parts));
+
+    float point[3], away = 0;
+    if (!place.has_ground || !camera.ground_at(0, 0, GROUND_HEIGHT, point, away)) away = 0;
+    float brightest = max(place.sun_color[0], max(place.sun_color[1], max(place.sun_color[2], 0.001f)));
+    bool sun = use_depth && place.has_sun && away > 0 && place.sunlight[2] < -0.2f;
+
+    // The light shafts keep the side of the sun, but lean mostly across the view
+    float side = max(hypotf(camera.right[0], camera.right[1]), 0.001f);
+    float slope = max(hypotf(place.sunlight[0], place.sunlight[1]), 0.001f);
+    const float side_x = camera.right[0] / side, side_y = camera.right[1] / side;
+    const float across = (place.sunlight[0] * side_x + place.sunlight[1] * side_y) / slope * min(slope, 0.5f) * 1.4f;
+    const float along = (place.sunlight[1] * side_x - place.sunlight[0] * side_y) / slope * min(slope, 0.5f) * 0.4f;
+    const float shaft_x = side_x * across - side_y * along, shaft_y = side_y * across + side_x * along;
+
+    const float *position = camera.position, *right = camera.right, *up = camera.up, *forward = camera.forward;
+    float constants[6][4] = {
+        { position[0], position[1], position[2], away },
+        { right[0], right[1], right[2], GROUND_HEIGHT },
+        { up[0], up[1], up[2], (GetTickCount() % 3600000) / 1000.0f },
+        { forward[0], forward[1], forward[2], place.is_town ? 1.0f : 0.0f },
+        { shaft_x, shaft_y, -1.0f, sun ? 1.0f : 0.0f },
+        { place.sun_color[0] / brightest, place.sun_color[1] / brightest, place.sun_color[2] / brightest, min(brightest * 2.0f, 1.0f) },
+    };
+    device->SetPixelShaderConstantF(6, constants[0], ARRAYSIZE(constants));
+}
+
 void SceneEffect::apply() {
     if (!enabled || targets_failed) return;
     if (!vertex_shader && (shaders_tried || !load_shaders())) return;
@@ -286,7 +340,7 @@ void SceneEffect::apply() {
                 device->GetDepthStencilSurface(&depth);
                 device->SetDepthStencilSurface(nullptr);
                 set_states();
-                for (DWORD sampler = 1; sampler < 5; sampler++) device->SetTexture(sampler, nullptr);
+                for (DWORD sampler = 1; sampler < 6; sampler++) device->SetTexture(sampler, nullptr);
 
                 // the depth buffer still holds the scene, when the game drew it with the one we gave
                 bool use_depth = has_camera && depth_buffer.surface && depth == depth_buffer.surface;
@@ -296,6 +350,7 @@ void SceneEffect::apply() {
                     { fog[0], fog[1], fog[2], fog[3] }, { fog[4], fog[5], fog[6], fog[7] },
                 };
                 device->SetPixelShaderConstantF(2, constants[0], 4);
+                set_place(use_depth);
                 if (use_depth) {
                     device->SetTexture(3, depth_buffer.texture);
                     draw(PASS_OCCLUSION, occlusion, scene);
@@ -303,7 +358,15 @@ void SceneEffect::apply() {
                     draw(PASS_OCCLUSION_BLUR, occlusion_temp, occlusion, 1, 0);
                     device->SetTexture(4, occlusion_temp.texture);
                     draw(PASS_OCCLUSION_BLUR, occlusion, occlusion_temp, 0, 1);
+                    // the blur between the pixels at the same distance also serves the light shafts
+                    device->SetTexture(4, nullptr);
+                    draw(PASS_SHAFTS, shafts, scene);
+                    device->SetTexture(4, shafts.texture);
+                    draw(PASS_OCCLUSION_BLUR, occlusion_temp, shafts, 1, 0);
+                    device->SetTexture(4, occlusion_temp.texture);
+                    draw(PASS_OCCLUSION_BLUR, shafts, occlusion_temp, 0, 1);
                     device->SetTexture(4, occlusion.texture);
+                    device->SetTexture(5, shafts.texture);
                 }
                 draw(PASS_BRIGHT, near_bloom, scene);
                 draw(PASS_BLUR, near_temp, near_bloom, 1, 0);
@@ -318,7 +381,8 @@ void SceneEffect::apply() {
                 screen_target.height = desc.Height;
                 device->SetTexture(1, near_bloom.texture);
                 device->SetTexture(2, wide_bloom.texture);
-                draw(PASS_COMPOSITE, screen_target, scene);
+                draw(PASS_COMPOSITE, graded, scene);
+                draw(PASS_SMOOTH, screen_target, graded);
 
                 device->SetDepthStencilSurface(depth);
             }

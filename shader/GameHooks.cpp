@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <string.h>
 #include "GameHooks.h"
+#include "GameScene.h"
 #include "Log.h"
 
 // H5X.exe functions (absolute addresses, no ASLR), both __thiscall on the screen (NUI::CBaseScreen):
@@ -23,7 +24,9 @@ static void __fastcall before_scene(BYTE* screen) {
     bool has_scene = scenes && *(int*)((BYTE*)scenes + current * 0x2C) != 0;
     bool replaced = *(int*)(screen + 0xC0) == 2 && *(int*)(screen + 0xBC) != 0;
     bool hidden = *(screen + 0xE9) != 0;
-    if (has_scene && (replaced || !hidden)) scene_drawn = true;
+    if (!has_scene || (!replaced && hidden)) return;
+    scene_drawn = true;
+    set_drawn_screen(screen);
 }
 
 static void __fastcall before_interface(bool draw) {

@@ -45,6 +45,8 @@
     <ClCompile Include="Proxy.cpp" />
     <ClCompile Include="SceneEffect.cpp" />
     <ClCompile Include="GameHooks.cpp" />
+    <ClCompile Include="GameScene.cpp" />
+    <ClCompile Include="EngineSettings.cpp" />
     <ClInclude Include="*.h" />
     <ResourceCompile Include="resource.rc" />
     <None Include="d3d9.def" />

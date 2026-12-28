@@ -1,5 +1,9 @@
 #pragma once
 #include <d3d9.h>
+#include "GameScene.h"
+
+// Number given to a #define of the shader file (the built-in one without a file), 0 when it is not there
+float shader_setting(const char* name);
 
 // The full screen effect: copies the back buffer, computes the bloom, draws the graded image back.
 // All the device state it changes is restored.
@@ -19,12 +23,13 @@ public:
 
 private:
     struct Target { IDirect3DTexture9* texture = nullptr; IDirect3DSurface9* surface = nullptr; UINT width = 0, height = 0; };
-    enum Pass { PASS_BRIGHT, PASS_DOWNSAMPLE, PASS_BLUR, PASS_OCCLUSION, PASS_OCCLUSION_BLUR, PASS_COMPOSITE, PASS_COUNT };
+    enum Pass { PASS_BRIGHT, PASS_DOWNSAMPLE, PASS_BLUR, PASS_OCCLUSION, PASS_OCCLUSION_BLUR, PASS_SHAFTS, PASS_COMPOSITE, PASS_SMOOTH, PASS_COUNT };
 
     bool create_targets(const D3DSURFACE_DESC& screen);
     bool create_target(Target& target, UINT width, UINT height, D3DFORMAT format);
     bool load_shaders();
     void set_states();
+    void set_place(bool use_depth);
     void draw(Pass pass, const Target& destination, const Target& source, float direction_x = 0, float direction_y = 0);
     void release_targets();
     void release_shaders();
@@ -35,10 +40,11 @@ private:
     IDirect3DVertexShader9* vertex_shader = nullptr;
     IDirect3DPixelShader9* pixel_shaders[PASS_COUNT] = {};
     IDirect3DVertexDeclaration9* vertex_format = nullptr;
-    Target scene, near_bloom, near_temp, wide_bloom, wide_temp, occlusion, occlusion_temp;
+    Target scene, graded, near_bloom, near_temp, wide_bloom, wide_temp, occlusion, occlusion_temp, shafts;
     Target depth_buffer;                          // not in the other ones: lives as long as the device settings
     float projection[4] = {}, center[2] = {};     // x scale, y scale, depth = [2] + [3] / distance; screen center
     float fog[8] = { 0, 1 };                      // visible part = [0] * distance + [1]; [4..6] color
+    Camera camera = {};
     bool has_camera = false;
     D3DSURFACE_DESC screen_desc = {};
     FILETIME file_time = {};

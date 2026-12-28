@@ -1,5 +1,6 @@
 // Runs the shader DLL on a picture, without the game.
-// test_shader <d3d9.dll> <in.bmp> <out.bmp> [antialiasing samples]     (32 bit top-down or bottom-up BMP)
+// test_shader <d3d9.dll> <in.bmp> <out.bmp> [antialiasing samples] [place]     (32 bit top-down or bottom-up BMP)
+// The place is the line of LOOKS in H5X_Shader.fx, 1 (grass) by default.
 // With "scene" as the picture: draws a few boxes on a plain, to check the effects that use the depth.
 // Also checks that the device state comes back unchanged and that a Reset works.
 #include <windows.h>
@@ -73,7 +74,7 @@ int main(int argc, char** argv) {
         pixels.resize(w * h);
         fseek(f, fh.bfOffBits, SEEK_SET); fread(pixels.data(), 4, w * h, f); fclose(f);
     }
-    SetEnvironmentVariableA("H5X_SHADER_TEST", "1");
+    SetEnvironmentVariableA("H5X_SHADER_TEST", argc > 5 ? argv[5] : "1");
 
     HMODULE dll = LoadLibraryA(argv[1]);
     auto create = (IDirect3D9 * (WINAPI*)(UINT)) GetProcAddress(dll, "Direct3DCreate9");

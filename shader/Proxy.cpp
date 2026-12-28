@@ -3,16 +3,19 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <share.h>
+#include <stdlib.h>
 #include <string.h>
 #include "d3d9_forwards.h"
 #include "SceneEffect.h"
 #include "GameHooks.h"
+#include "EngineSettings.h"
 #include "Log.h"
 
 // d3d9.dll placed in the game's bin folder: the game loads it instead of the system one. It passes everything to the
 // system d3d9.dll, except:
 //   - the scene effect (SceneEffect.cpp), run between the 3D scene and the interface (GameHooks.cpp)
 //   - the depth buffer, replaced by one the effect can read (SceneEffect::replace_depth_buffer)
+//   - the texture filter and shadow map size of the game (EngineSettings.cpp)
 //   - the available texture memory, capped at 1 GB: the game reads it as a signed number, and lowers its texture
 //     quality when a large amount looks negative (same fix as the d3d9.dll this one replaces)
 
@@ -96,7 +99,13 @@ public:
 
 private:
     // the test program (test/test_shader.cpp) sets the variable
-    static bool use_depth() { return in_game || GetEnvironmentVariableA("H5X_SHADER_TEST", nullptr, 0); }
+    static bool use_depth() {
+        char place[8];
+        if (in_game) return true;
+        if (!GetEnvironmentVariableA("H5X_SHADER_TEST", place, sizeof place)) return false;
+        set_test_place(atoi(place) % PLACE_COUNT);
+        return true;
+    }
 
     ~Device() {
         if (current_effect == effect) current_effect = nullptr;
@@ -172,6 +181,7 @@ BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID) {
         this_module = module;
         DisableThreadLibraryCalls(module);
         in_game = install_game_hooks(apply_effect);     // before the game's code starts
+        if (in_game) install_engine_settings();
     }
     return TRUE;
 }
