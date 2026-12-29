@@ -4,6 +4,8 @@
 #include <string>
 #include "Water.h"
 
+void set_shadow_scale(IDirect3DDevice9* device);        // pixel shader constant of `soft_shadow`, before a draw
+
 // Lets the 3D scene keep what is brighter than white. The pixel shaders of the game multiply the light by 4 (mul_x4_sat),
 // then cut the result at white, and the screen can't hold more: white feathers, snow or cloth lose their drawing.
 // During the scene:
@@ -14,6 +16,8 @@
 // The terrain of the maps and battlefields also gets its relief and finer detail here: its draws use the same translation,
 // where the texture is read by the `ground` function of H5X_Shader.fx. The models (creatures, buildings, trees) get relief
 // and highlights the same way, from its `model` function.
+//
+// The cast shadows get a soft edge in all these shaders (`soft_shadow` of H5X_Shader.fx).
 class FullRange {
 public:
     FullRange(IDirect3DDevice9* device, const SceneEffect& effect) : device(device), water(device, effect) {}
@@ -40,9 +44,10 @@ private:
         IDirect3DPixelShader9* shader = nullptr;                // without the cut
         IDirect3DPixelShader9* ground = nullptr;                // the same for the terrain, compiled at its first use
         IDirect3DPixelShader9* model = nullptr;                 // the same for the models
+        IDirect3DPixelShader9* soft = nullptr;                  // the same for what else receives shadows
         std::string source;                                     // of the first one
         int version = 0;                                        // of the shader file `ground` and `model` were compiled with
-        bool model_tried = false;
+        bool ground_tried = false, model_tried = false, soft_tried = false;
     };
 
     bool create();
@@ -54,7 +59,10 @@ private:
     const Positioned& with_position(IDirect3DVertexShader9* shader);
     bool begin_ground();
     bool begin_model();
+    bool begin_soft_shadow();
     bool replace_vertex_shader(bool needs_normal);
+    void set_shadow_reading();
+    DWORD game_shadow_filter = D3DTEXF_LINEAR;                  // of the game during a replaced draw
     void bind(IDirect3DSurface9* from, IDirect3DSurface9* to);
 
     IDirect3DDevice9* device;

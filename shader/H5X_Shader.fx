@@ -161,9 +161,63 @@ static const float4 LOOKS[18][4] = {
 #define LAVA_CRUST        0.52                       // part covered by the dark crust: 0 = none, 1 = only thin cracks are left
 #define LAVA_GLOW         1.00                       // light of the cracks
 
+// Cast shadows of the maps, battlefields and towns: sharp where the object touches the ground, softer further away. The
+// game draws them with a sharp edge. Not available with the antialiasing of the game
+#define SHADOW_SOFT       1.00                       // width of the soft edge, 0 = as the game draws it
+#define SHADOW_SOFT_LARGEST 0.45                     // its largest width, in the world (a map tile is 2)
+
 // Read when the game starts only. They replace the settings of the game, 0 = keeps its own
 #define TEXTURE_FILTER    16                         // sharpness of the ground and models seen at an angle: 2, 4, 8 or 16
 #define SHADOW_SIZE       2048                       // detail of the cast shadows: 1024 or 2048 (4096 loses the ones of buildings)
+
+// ---------------------------------------------------------------- cast shadows
+
+#if defined(GROUND_SHADER) || defined(MODEL_SHADER) || defined(WATER_SHADER) || defined(SHADOW_SHADER)
+
+float4 ShadowScale : register(c28);     // xy: of the world in the image of the shadows. z: of its heights in the world, w: of its heights in width
+
+float4 ShadowAround : register(c29);    // two directions where it is read. Not written here: too many constants for some shaders
+
+// Four points around `uv`, at a quarter of a turn from each other. Which ones are in the light of the sun, and the light there
+// slope: of the surface, along the first point and the second. above: sum and number of the heights over the surface
+float lit_around(sampler2D image, float2 uv, float height, float2 slope, float2 at, inout float2 above)
+{
+    float2 first = at * ShadowScale.xy, second = float2(-at.y, at.x) * ShadowScale.xy;
+    float4 a = tex2D(image, uv + first), b = tex2D(image, uv - first);
+    float4 c = tex2D(image, uv + second), d = tex2D(image, uv - second);
+    float2 rise = float2(dot(slope, at), dot(slope, float2(-at.y, at.x)));
+    float4 higher = float4(a.a, b.a, c.a, d.a) - height - max(float4(rise.x, -rise.x, rise.y, -rise.y), 0.0);
+    float4 shaded = higher > 0.0 ? 1.0 : 0.0;
+    above += float2(dot(higher, shaded), dot(shaded, 1.0));
+    return dot(float4(a.r, b.r, c.r, d.r), 1.0 - shaded);
+}
+
+// A shader can only hold 32 constants, numbers written here included, and the one of the models is full: hence a few turns.
+// Replaces the read of the image of the shadows, seen from the sun: in alpha the height of what is there, in rgb the light
+// that goes through. The game compares one height; here, those around, further when what casts the shadow is far.
+// Returns the light received. The test of the shader of the game is taken out (soften_shadows)
+float4 soft_shadow(sampler2D image, float2 uv, float height)
+{
+    // the surface itself may be higher on one side: its slope in the image
+    float3 across = ddx(float3(uv, height)), along = ddy(float3(uv, height));
+    float area = across.x * along.y - across.y * along.x;
+    float2 slope = float2(along.y * across.z - across.y * along.z, across.x * along.z - along.x * across.z);
+    slope *= ShadowScale.xy * area / (area * area + 1e-17);                 // for one unit of the world
+    slope *= min(1.0, 2.0 / (ShadowScale.z * length(slope) + 0.004));
+    height = saturate(height) + 0.004;
+
+    const float2 middle = ShadowAround.xy, far = ShadowAround.zw;
+    float2 above = float2(0.0, 0.004);
+    lit_around(image, uv, height, slope, far * 0.7 * SHADOW_SOFT_LARGEST, above);
+    float size = clamp(above.x / above.y * ShadowScale.w, 0.035, SHADOW_SOFT_LARGEST);
+
+    float light = lit_around(image, uv, height, slope, middle * size, above)
+                + lit_around(image, uv, height, slope, far.yx * 0.8 * size, above)
+                + lit_around(image, uv, height, slope, far * size, above);
+    return float4(light.xxx / 12.0, 0.0);
+}
+
+#endif
 
 // ---------------------------------------------------------------- ground
 
@@ -174,15 +228,16 @@ float4 GroundSize : register(c21);      // of a texel, of the texture in texels
 
 float ground_height(float3 color) { return dot(color, float3(0.35, 0.50, 0.15)); }
 
-float random_at(float2 cell) { return frac(sin(dot(cell, float2(12.9898, 78.233))) * 43758.5453); }
-
 // Between 0 and 1, 0.5 on average
 float smooth_noise(float2 at)
 {
     float2 cell = floor(at), inside = at - cell;
     inside *= inside * (3.0 - 2.0 * inside);
-    return lerp(lerp(random_at(cell), random_at(cell + float2(1, 0)), inside.x),
-                lerp(random_at(cell + float2(0, 1)), random_at(cell + float2(1, 1)), inside.x), inside.y);
+    // a random number for each corner: far digits of a sine, or of a curve close to it
+    float4 wave = frac((dot(cell, float2(12.9898, 78.233)) + float4(0, 12.9898, 78.233, 91.2228)) * 0.1591549) * 2.0 - 1.0;
+    float4 corners = frac(wave * (1.0 - abs(wave)) * 175034.2);
+    float2 sides = lerp(corners.xz, corners.yw, inside.x);
+    return lerp(sides.x, sides.y, inside.y);
 }
 
 // The color of the texture of a layer
@@ -262,7 +317,7 @@ float3 model(sampler2D image, float2 uv, float3 lit, float3 normal, float3 place
     float slope_y = (model_height(image, uv + ddy(uv)) - height) * MODEL_DEPTH;
     float3 side_x = cross(along, smooth_normal), side_y = cross(smooth_normal, across);
     float area = dot(across, side_x);
-    float3 slope = (area < 0 ? -1.0 : 1.0) * (slope_x * side_x + slope_y * side_y) / max(abs(area), 1e-7);
+    float3 slope = (slope_x * side_x + slope_y * side_y) * area / (area * area + 1e-14);
     slope /= max(1.0, length(slope));
     float3 bumped = normalize(smooth_normal - slope);
 
@@ -291,9 +346,11 @@ float3 model(sampler2D image, float2 uv, float3 lit, float3 normal, float3 place
     float facing = saturate(dot(bumped, middle));
     float shine = pow(facing, 45.0) * metal * 4.0 + pow(facing, look.z) * look.y * (1.0 - metal);
     result += shine * MODEL_SHINE * sun * light * lerp(0.5, color, 0.6);
-    result += edge * edge * edge * border.x * MODEL_EDGE * saturate(smooth_normal.z + 0.4) * light * lerp(0.15, color, 0.7) * float3(0.85, 0.95, 1.15);
+    result += edge * edge * edge * border.x * MODEL_EDGE * saturate(smooth_normal.z + 0.4) * light * lerp(0.15, color, 0.7) * float3(0.80, 0.95, 1.20);
     return max(result, 0.0);
 }
+
+#elif defined(SHADOW_SHADER)    // compiled with the other shaders of the game that receive shadows
 
 #elif defined(WATER_SHADER)
 
@@ -343,6 +400,17 @@ sampler2D Below : register(s2);         // the scene without the water
 sampler2D Bottom : register(s3);        // its depth
 sampler2D Mirrored : register(s4);      // reflections drawn by the game
 
+// 1 in the shadow
+float shadow_at(float3 at)
+{
+#if SHADOW_ON
+    return 1.0 - soft_shadow(CastShadows, at.xy, at.z).r;
+#else
+    float4 cast = tex2D(CastShadows, at.xy);
+    return cast.a - saturate(at.z) > 0.004 ? 1.0 : 1.0 - cast.r;                    // what casts it is higher
+#endif
+}
+
 // Place in the world of what is seen under the surface
 float3 bottom_at(float2 uv, float3 place, float away)
 {
@@ -377,8 +445,7 @@ float4 WaterPS(WaterPoint at) : COLOR
     float shallow = max(place.z - bottom.z, 0.0);
     float3 below = tex2D(Below, uv).rgb;
 
-    float4 cast = tex2D(CastShadows, at.shadow.xy);
-    float shadow = cast.a - saturate(at.shadow.z) > 0.004 ? 1.0 : 1.0 - cast.r;     // what casts it is higher
+    float shadow = shadow_at(at.shadow);
     float3 light = lerp(at.sunlit.rgb, at.shaded.rgb, shadow) * 4.0;
     float explored = at.sunlit.w;
 
@@ -414,7 +481,7 @@ float4 WaterPS(WaterPoint at) : COLOR
     added += sparkle * 0.55 * light * (1.0 - shadow) * WATER_SPARKLE;
 
     // foam: a line that comes and goes, broken by the waves
-    float beat = 0.5 + 0.5 * sin(time * 0.7 + (large.z + middle.z) * 7.0);
+    float beat = smoothstep(0.0, 1.0, abs(frac(time * 0.11 + (large.z + middle.z) * 1.1) * 2.0 - 1.0));
     float shore = 1.0 - saturate(depth / (0.30 + 0.35 * beat));
     float foam = shore * smoothstep(0.75, 0.25, small.a * 0.6 + middle.a * 0.6 + (1.0 - shore) * 0.5);
     added = lerp(added, light * 0.75, saturate(foam * WATER_FOAM));
@@ -459,8 +526,7 @@ float4 LavaPS(WaterPoint at) : COLOR
     heat = saturate(heat * (0.70 + 0.35 * alive) + open * 0.25 * rough.z);
     heat = saturate(heat + (1.0 - saturate(depth / 0.35)) * 0.20);                                        // along the banks
 
-    float4 cast = tex2D(CastShadows, at.shadow.xy);
-    float shadow = cast.a - saturate(at.shadow.z) > 0.004 ? 1.0 : 1.0 - cast.r;
+    float shadow = shadow_at(at.shadow);
     float3 light = lerp(at.sunlit.rgb, at.shaded.rgb, shadow) * 4.0;
 
     // rock: lumps, small cracks, and a dull red near the glowing ones

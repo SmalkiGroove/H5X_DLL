@@ -2,7 +2,7 @@
 #include <math.h>
 #include <string>
 #include <vector>
-#include "Water.h"
+#include "FullRange.h"
 #include "SceneEffect.h"
 #include "Log.h"
 
@@ -151,7 +151,7 @@ void Water::load() {
     version = shader_version();
     release(vertex_shader);
     for (auto& shader : pixel_shaders) release(shader);
-    const std::string source = "#define WATER_SHADER\n" + shader_source();
+    const std::string source = std::string("#define WATER_SHADER\n#define SHADOW_ON ") + (shader_setting("SHADOW_SOFT") > 0 ? "1\n" : "0\n") + shader_source();
     if (ID3DBlob* code = compile_shader(source, "WaterVS", "vs_2_0")) {
         device->CreateVertexShader((const DWORD*)code->GetBufferPointer(), &vertex_shader);
         code->Release();
@@ -237,6 +237,7 @@ bool Water::begin_draw(IDirect3DSurface9* scene, UINT scene_width, UINT scene_he
     device->GetVertexShaderConstantF(20, constants[3], 1);      // color of the fog
     for (int i = 0; i < 3; i++) constants[4][i] = place.has_sun ? -place.sunlight[i] : i == 2 ? 1.0f : 0.0f;
     device->SetPixelShaderConstantF(FIRST_CONSTANT, constants[0], ARRAYSIZE(constants));
+    set_shadow_scale(device);
 
     device->GetRenderState(D3DRS_FOGENABLE, &game_fog);
     device->GetRenderState(D3DRS_ALPHATESTENABLE, &game_alpha_test);

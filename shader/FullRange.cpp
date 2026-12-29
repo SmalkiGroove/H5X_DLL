@@ -194,12 +194,47 @@ void FullRange::release_uncut(Uncut& uncut) {
     release(uncut.shader);
     release(uncut.ground);
     release(uncut.model);
+    release(uncut.soft);
 }
 
 // ---------------------------------------------------------------- terrain and models
 
 static const UINT GROUND_CONSTANT = 20;         // the shaders of the game stop at 7
 static const char* const TEXTURE_READ = "tex2D(s0, i0.xy)";
+static const char* const SHADOW_READ = "tex2D(s1, i1.xy)";
+
+static const char* const SHADOW_TEST = "r0.wwww > 0.5";
+
+// The shaders that compare the image of the shadows (alpha: height) with the height of the pixel
+static bool receives_shadows(const std::string& source) {
+    return source.find(SHADOW_READ) != std::string::npos && source.find("(t1.xyzw + (-t2.zzzz)) * 4.0000).w") != std::string::npos
+        && source.find("(saturate(i2)).xyzw") != std::string::npos && source.find(SHADOW_TEST) != std::string::npos;
+}
+
+static void soften_shadows(std::string& source) {
+    if (!receives_shadows(source) || shader_setting("SHADOW_SOFT") <= 0) return;
+    source.replace(source.find(SHADOW_READ), strlen(SHADOW_READ), "soft_shadow(s1, i1.xy, i2.z)");
+    source.replace(source.find(SHADOW_TEST), strlen(SHADOW_TEST), "false");         // done by soft_shadow
+}
+
+// Sets the scale of the image of the shadows, for `soft_shadow`: from the constants of the game's vertex shaders
+void set_shadow_scale(IDirect3DDevice9* device) {
+    float game[4][4];                           // height, y, x, size and offset
+    device->GetVertexShaderConstantF(24, game[0], 4);
+    float length[3];
+    for (int i = 0; i < 3; i++) length[i] = sqrtf(game[i][0] * game[i][0] + game[i][1] * game[i][1] + game[i][2] * game[i][2]);
+    float scale[8] = { length[2] * fabsf(game[3][0]), length[1] * fabsf(game[3][1]), 0, 0, 0.46f, 0.33f, 0.95f, 0.20f };
+    if (length[0] > 1e-6f) scale[2] = 1.0f / length[0];
+    scale[3] = scale[2] * 0.045f * shader_setting("SHADOW_SOFT");     // as if the sun was 5 degrees wide (it is 0.5)
+    device->SetPixelShaderConstantF(28, scale, 2);
+}
+
+// The image is read many times: without the anisotropic filter, which costs more and brings nothing here
+void FullRange::set_shadow_reading() {
+    set_shadow_scale(device);
+    device->GetSamplerState(1, D3DSAMP_MINFILTER, &game_shadow_filter);
+    if (game_shadow_filter != D3DTEXF_LINEAR) device->SetSamplerState(1, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+}
 
 // The same vertex shader (1.1), with the position of the vertex as last texture coordinate: mov oT5, v0, and its normal as
 // the one before. The game computes both in the world, also for its animated models
@@ -255,11 +290,32 @@ bool FullRange::begin_draw() {
     if (!current) return false;
     if (current->version != shader_version()) {
         current->version = shader_version();
-        current->model_tried = false;
+        current->ground_tried = current->model_tried = current->soft_tried = false;
         release(current->ground);
         release(current->model);
+        release(current->soft);
     }
-    return begin_ground() || begin_model();
+    return begin_ground() || begin_model() || begin_soft_shadow();
+}
+
+// Fading models, roads and other things over the ground
+bool FullRange::begin_soft_shadow() {
+    if (!current->soft_tried) {
+        current->soft_tried = true;
+        std::string source = current->source;
+        soften_shadows(source);
+        if (source != current->source) {
+            if (ID3DBlob* compiled = compile_shader("#define SHADOW_SHADER\n" + shader_source() + "\n" + source, "main", "ps_2_a")) {
+                device->CreatePixelShader((const DWORD*)compiled->GetBufferPointer(), &current->soft);
+                compiled->Release();
+            }
+            shader_log("soft shadows: %s", current->soft ? "ready" : "drawn as in the game");
+        }
+    }
+    if (!current->soft) return false;
+    set_shadow_reading();
+    device->SetPixelShader(current->soft);
+    return true;
 }
 
 // The terrain is drawn in layers, each one with the transparency of its vertices over the ones below. Its textures have no
@@ -278,11 +334,13 @@ bool FullRange::begin_ground() {
     release(image);
     if (desc.Format != D3DFMT_DXT1 || desc.Width < 512) return false;
 
-    if (!current->ground) {
+    if (!current->ground_tried) {
+        current->ground_tried = true;
         std::string source = current->source;
         const size_t at = source.find(TEXTURE_READ);
         if (at != std::string::npos && shader_setting("GROUND") > 0) {
             source.replace(at, strlen(TEXTURE_READ), "ground(s0, i0.xy, i5.xy)");
+            soften_shadows(source);
             if (ID3DBlob* compiled = compile_shader("#define GROUND_SHADER\n" + shader_source() + "\n" + source, "main", "ps_2_a")) {
                 device->CreatePixelShader((const DWORD*)compiled->GetBufferPointer(), &current->ground);
                 compiled->Release();
@@ -301,6 +359,7 @@ bool FullRange::begin_ground() {
         { 1.0f / desc.Width, 1.0f / desc.Height, (float)desc.Width, (float)desc.Height },
     };
     device->SetPixelShaderConstantF(GROUND_CONSTANT, constants[0], 2);
+    set_shadow_reading();
     device->SetPixelShader(current->ground);
     return true;
 }
@@ -400,6 +459,7 @@ bool FullRange::begin_model() {
         const size_t at = source.find(result);
         if (at != std::string::npos && source.find(TEXTURE_READ) != std::string::npos && shader_setting("MODEL") > 0) {
             source.replace(at, result.size(), "return float4(model(s0, i0.xy, max(r0.xyz, 0.0), i4.xyz, i5.xyz), saturate(r0.w))");
+            soften_shadows(source);
             if (ID3DBlob* compiled = compile_shader("#define MODEL_SHADER\n" + shader_source() + "\n" + source, "main", "ps_2_a")) {
                 device->CreatePixelShader((const DWORD*)compiled->GetBufferPointer(), &current->model);
                 compiled->Release();
@@ -428,6 +488,7 @@ bool FullRange::begin_model() {
     constants[6][2] = look.skin ? 1.0f : 0.0f;
     constants[6][3] = look.material == METAL ? 0.6f : look.horse ? -1.0f : 0.0f;     // paint and leather straps on the armour textures
     device->SetPixelShaderConstantF(GROUND_CONSTANT, constants[0], 7);
+    set_shadow_reading();
     device->SetPixelShader(current->model);
     return true;
 }
@@ -438,7 +499,8 @@ void FullRange::end_draw() {
         return;
     }
     device->SetPixelShader(current->shader);
-    device->SetVertexShader(game_vertex);
+    if (game_shadow_filter != D3DTEXF_LINEAR) device->SetSamplerState(1, D3DSAMP_MINFILTER, game_shadow_filter);
+    if (game_vertex) device->SetVertexShader(game_vertex);
     release(game_vertex);
 }
 
