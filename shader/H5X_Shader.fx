@@ -117,6 +117,32 @@ static const float4 LOOKS[18][4] = {
 #define GROUND_GRAIN      0.18                       // finer detail when seen from near, where the texture is blurred
 #define GROUND_VARIATION  0.50                       // lighter and darker areas, which hide the repetition
 
+// Models: creatures, heroes, buildings, trees. The game draws them as painted paper, lit by vertex. Not available with the
+// antialiasing of the game
+#define MODEL             1.00                       // 0 = as the game draws them
+#define MODEL_RELIEF      1.00                       // light on the bumps of the texture
+#define MODEL_DEPTH       0.050                      // height of these bumps, in the world (a map tile is 2)
+#define MODEL_SHINE       1.00                       // highlights of the sun
+#define MODEL_METAL       0.80                       // sky and ground reflected by what looks like metal
+#define MODEL_EDGE        0.25                       // light of the sky on the outlines
+
+// Materials of the models. H5X_Materials.txt gives one to each texture (written by gen_materials.py from materials.txt).
+// relief, shine: strength. sharp: size of the highlight, the higher the smaller. sky: reflection of the sky.
+// edge: light of the sky on the outlines. soft: light passing through, around the limit of the shadow
+//                         relief shine sharp sky   edge  soft
+#define MATERIAL_CLOTH      0.80, 0.03,  4,  0.00, 1.60, 0.10
+#define MATERIAL_LEATHER    1.00, 0.40, 14,  0.15, 1.00, 0.10
+#define MATERIAL_SKIN       0.50, 0.16, 16,  0.06, 1.00, 1.00
+#define MATERIAL_SCALES     1.50, 1.80, 24,  0.80, 1.50, 0.00
+#define MATERIAL_FUR        1.10, 0.12,  7,  0.00, 2.20, 0.25
+#define MATERIAL_BONE       1.20, 0.35, 18,  0.12, 0.80, 0.00
+#define MATERIAL_WOOD       1.20, 0.10, 10,  0.03, 0.80, 0.00
+#define MATERIAL_STONE      1.20, 0.07,  8,  0.03, 0.80, 0.00
+#define MATERIAL_CRYSTAL    0.60, 1.80, 60,  1.00, 2.40, 0.60
+#define MATERIAL_ICE        0.80, 0.60, 40,  0.40, 1.20, 0.30
+#define MATERIAL_LEAVES     0.60, 0.12, 12,  0.05, 0.80, 0.60
+#define MATERIAL_METAL      1.00, 0.10, 10,  0.20, 1.00, 0.00     // under the metal effect (MODEL_METAL)
+
 // Read when the game starts only. They replace the settings of the game, 0 = keeps its own
 #define TEXTURE_FILTER    16                         // sharpness of the ground and models seen at an angle: 2, 4, 8 or 16
 #define SHADOW_SIZE       2048                       // detail of the cast shadows: 1024 or 2048 (4096 loses the ones of buildings)
@@ -173,6 +199,82 @@ float4 ground(sampler2D image, float2 uv, float2 place)
 
     float3 result = color.rgb * (1.0 + relief) * (1.0 + clamp(grain, -0.5, 0.6)) * (1.0 + area * GROUND_VARIATION);
     return float4(lerp(color.rgb, result, GROUND), color.a);
+}
+
+#elif defined(MODEL_SHADER)     // compiled with the shaders of the game that draw the models, which end with `model`
+
+float4 Camera : register(c20);          // in the world
+float4 ToSun : register(c21);
+float4 Material[2] : register(c22);     // relief, shine, sharp, sky | edge, soft
+float4 SkinMaterial[2] : register(c24);
+float4 Parts : register(c26);           // what the texture may hold: metal, gold, skin. w: least part of metal,
+                                        // -1: horse, see below
+
+float model_height(sampler2D image, float2 uv) { return dot(tex2Dbias(image, float4(uv, 0, 0.6)).rgb, float3(0.35, 0.50, 0.15)); }
+
+// Part of metal and of skin in the texture of a creature, guessed from the color as the game does not tell. Metal: gray
+// without warmth (steel; feathers and bones are warmer), or golden. Skin: orange, but not much
+float2 parts_of(float3 color, float2 uv)
+{
+    float high = max(color.r, max(color.g, color.b)), low = min(color.r, min(color.g, color.b));
+    float saturation = (high - low) / max(high, 0.02), yellow = color.g / max(color.r, 0.02);
+    float steel = saturate(1.6 - saturation * 5.0 - max(color.r - color.b, 0.0) * 9.0) * saturate((0.95 - high) * 5.0);
+    float gold = saturate((saturation - 0.35) * 4.0) * saturate((yellow - 0.68) * 10.0) * saturate((color.r - color.b) * 3.0) * step(color.g, color.r);
+    float skin = saturate((saturation - 0.18) * 8.0) * saturate((0.62 - saturation) * 8.0) * saturate((yellow - 0.52) * 12.0)
+               * saturate((0.86 - yellow) * 12.0) * saturate((high - 0.35) * 5.0) * step(color.b, color.g) * Parts.z;
+    float metal = max(saturate(max(steel * Parts.x, gold * Parts.y) * saturate((high - 0.08) * 6.0)), Parts.w);
+    // the horses of the knights share one image layout: coat and tail at the bottom right, as gray as their armor
+    float2 at = frac(uv);
+    float coat = max(step(0.50, at.x) * step(0.38, at.y), step(0.33, at.x) * step(0.82, at.y)) * step(at.x, 0.95);
+    metal *= 1.0 - coat * step(Parts.w, -0.5);
+    return float2(metal * (1.0 - skin), skin);
+}
+
+// lit: the color given by the shader of the game. normal: packed, place: both in the world
+float3 model(sampler2D image, float2 uv, float3 lit, float3 normal, float3 place)
+{
+    float3 color = tex2D(image, uv).rgb;
+    float3 light = lit / max(color, 0.03);                                  // received here, shadows included
+    float3 smooth_normal = normalize(normal * 2.00787 - 1.00787);
+
+    // bumps: light tones are higher. Slope of the height along the surface, whatever the texture mapping
+    float3 across = ddx(place), along = ddy(place);
+    float height = model_height(image, uv);
+    float slope_x = (model_height(image, uv + ddx(uv)) - height) * MODEL_DEPTH;
+    float slope_y = (model_height(image, uv + ddy(uv)) - height) * MODEL_DEPTH;
+    float3 side_x = cross(along, smooth_normal), side_y = cross(smooth_normal, across);
+    float area = dot(across, side_x);
+    float3 slope = (area < 0 ? -1.0 : 1.0) * (slope_x * side_x + slope_y * side_y) / max(abs(area), 1e-7);
+    slope /= max(1.0, length(slope));
+    float3 bumped = normalize(smooth_normal - slope);
+
+    float2 parts = parts_of(color, uv);
+    float metal = parts.x;
+    float4 look = lerp(Material[0], SkinMaterial[0], parts.y);              // relief, shine, sharp, sky
+    float2 border = lerp(Material[1].xy, SkinMaterial[1].xy, parts.y);      // edge, soft
+
+    float3 to_eye = normalize(Camera.xyz - place), middle = normalize(to_eye + ToSun.xyz);
+    float sun = saturate(dot(light, 0.33) - 0.25);
+    float relief = dot(bumped - smooth_normal, ToSun.xyz) * 0.7 + dot(bumped - smooth_normal, to_eye) * 0.3;
+    float3 result = lit * (1.0 + clamp(relief * look.x * MODEL_RELIEF, -0.45, 0.6));
+
+    // light passing through, redder: around the limit of the shadow
+    float limit = saturate(1.0 - abs(dot(smooth_normal, ToSun.xyz) - 0.1) * 1.8);
+    result += lit * limit * border.y * float3(0.30, 0.13, 0.06);
+
+    float edge = 1.0 - saturate(dot(smooth_normal, to_eye));
+    float3 mirror = reflect(-to_eye, bumped);
+    float up = smoothstep(-0.10, 0.55, mirror.z);
+    float3 around = lerp(float3(0.66, 0.61, 0.57), float3(1.55, 1.75, 2.05), up);
+    around += float3(2.2, 1.9, 1.4) * pow(saturate(dot(mirror, ToSun.xyz)), 6.0) * sun;     // the bright sky around the sun
+    result *= lerp(1.0, around, metal * MODEL_METAL);
+    result += light * up * look.w * (1.0 - metal) * (0.05 + 0.30 * edge * edge) * float3(0.80, 0.95, 1.20) * MODEL_SHINE;
+
+    float facing = saturate(dot(bumped, middle));
+    float shine = pow(facing, 45.0) * metal * 4.0 + pow(facing, look.z) * look.y * (1.0 - metal);
+    result += shine * MODEL_SHINE * sun * light * lerp(0.5, color, 0.6);
+    result += edge * edge * edge * border.x * MODEL_EDGE * saturate(smooth_normal.z + 0.4) * light * lerp(0.15, color, 0.7) * float3(0.85, 0.95, 1.15);
+    return max(result, 0.0);
 }
 
 #else

@@ -109,9 +109,9 @@ public:
     HRESULT STDMETHODCALLTYPE SetPixelShader(IDirect3DPixelShader9* shader) override { return range->set_shader(shader); }
     HRESULT STDMETHODCALLTYPE DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT first_vertex, UINT vertices,
                                                    UINT first_index, UINT count) override {
-        const bool ground = range->begin_ground();
+        const bool replaced = range->begin_draw();
         HRESULT result = real->DrawIndexedPrimitive(type, base, first_vertex, vertices, first_index, count);
-        if (ground) range->end_ground();
+        if (replaced) range->end_draw();
         return result;
     }
     HRESULT STDMETHODCALLTYPE SetRenderTarget(DWORD index, IDirect3DSurface9* target) override {

@@ -1,0 +1,67 @@
+# Material of the textures of the models, for the scene shader. Read by gen_materials.py, which writes H5X_Materials.txt.
+#
+#   <material> [parts...] : <regular expression, searched in the path of the image, lower case>
+#
+# The first line that matches wins. A line [regular expression] starts a section: its rules are only for the images whose path
+# matches it, [] is for all. The materials are the MATERIAL_* lines of H5X_Shader.fx; `glow` is left as the game draws it.
+# Most textures of creatures mix several materials: the parts are found by their color, only where allowed here:
+#   metal  gray without warmth, or golden       gold  golden only       skin  skin of humans, elves and dwarves
+#   horse  no metal where the horses of the knights have their coat (they share one image layout)
+# A texture without a rule is cloth metal skin on a creature or hero, stone otherwise.
+
+# ---- light, spells, interface, ghosts
+glow            : /effects?(_+\d+)?/|glow|swordadd|sword_idle|/skydome|/scydome|interface/|/ui/|symbol|selection|spellbook|dummy|editor
+glow            : rays|ray_\d|fx_lash|lightning|vampirfire|nosferatu.*fire|wavefire|magerune|bloodyenergy|_nolm|pointgr|pointred|targetgr|targetred
+glow            : ghosts?2|poltergeist|ghost-ghost|/ghost/|/ghosts/|ghosts?_lod|isabel_ghost|knight_ghost|fire_?elemental|wind_?elemental|cabbala
+glow            : lavahell|magicspring|waterfall|water/water|whirlpool|river_o-lake|windows?(-|_|\d|\.)|palace0\d|lake
+
+# ---- buildings, towns, battlefields, scenery
+[town/|townexterior|townsadvmap|building|dwell|arena|terrainobjects|mapobjects|siege|/tests?/(?!tmpcharacters)|goldmine|gold_mine]
+cloth           : tent|flag|banner
+crystal         : crystal|cristal|_gem
+ice             : ice_toroses|river_tile_ice|-snow\.|snow/snow
+wood metal      : galley|chest|resours|sulfur|ore\b|mercenary|caravan
+wood            : fence|barrel|wagon|shipyard|ship_yard|sawmill|bridge\d*[-_]?h?rail|footbridge|/log|rope|cordage|windmill|stables|bark|roots|mast
+leaves          : trees?\d?/|bush|leaf|leaves|/fern|cactus|mushroom|coastline|birch|/oak|peasant_hut_pod|plants|pine|spruce
+stone           : ground|terrain|pod\b|_pod|rock|stone
+wood            : rampart|preserve|stronghold|/orcs?/|orcs_|treant
+stone gold      : academy|alchemist|revelation|treasury
+stone           : .
+
+[]
+# ---- creatures and heroes: whole textures of one material
+fur             : (angel|archangel)_add|(shadwin|defender)[-_]hair|battlerager-bread|matron_add|priestess_add|(shadya|shadow_mistresup2|realag)_add|witch_add|mistresup2
+crystal         : cristal_dragon|water_?elemental_(body|add)
+fur skin        : angel_head|alaric_ds_u-face|(isabel|freyda|valeria|knightf|ornella|ormella|ornellahav)[^/]*[-_](head|face)
+skin            : _eyes?\.|_cs-eye|mouth|tongue|(wraith|herofem)/?[^/]*hand
+metal           : steelgolem|obsidian_golem|ufo|asaucer
+metal           : (?<!ne)metall?(_ds|_lod)?[.(]|[-_]met(_lod)?[.(]|rumemage_armor|flamemagearmor|(footman|swordsman)_weapon|devil_axe|archdemon_axe|t3_blackrider-3
+metal           : runic_war|ogre_shield|smithy_hummer|helm_of_chaos|mithral|moonblade|edgeofbalance|crownofleader|ringofmachine|marauder_add_03
+wood metal      : weapon|wulfstan_axe|rolf_axe|_sword(_lod)?[.(]|demonlord_flag|ammowagon|ammo_?wagon|ballista|cyclop_?club|highdruid_add|druid_add|goblin-sword|zehir_add|mouted_add|-staff|flag_met|mammothmask
+stone           : gargoyle|stonegolem|earth_?elemental|(fire|magma|lava)_?dragon|lavadragon|rune_of_flame|city_mg|hellpikes|imp_crus|goldmine|/prison|siren|mausoleum|rithall|demonic_gate
+bone            : bonedragon|horrr?ordragon|shadowdragon|skull|scull|skeleton|dragon_bone|great_lich
+scales          : dragon|hydra|lizard|(marauder|rider)_add_01|basilisk|wyvern|paokai|spider|kraken|quasit
+leather         : succubus_wing|biara2?_wing|_wing(_lod)?[.(]
+fur             : griffin(?!bastion)|firebird|phoenix|pigeon|raven|wolf-wolf|behemoth|mammothsbody|snowmonkey|einherjar/texture1|bear_shawl|mantikora
+fur             : unicorn(?!battle_scarf)|blackbearrider_body|hellmare|whitebearrider-t3_body
+leather metal   : bull_add
+fur gold        : bull(_inoy|\.|_lod)
+cloth gold      : (?<!champion-)paladin_horse
+cloth metal horse : (godric|lazlo|freyda|isabel|ornella|ornellahav|valeria|paladin)[^/]*[-_]horse|knight/knight/horse
+fur metal       : bearrider_body|minotaur|dunkan_ds_m-horse
+wood            : dendroid|treant
+leaves skin     : pixie|dryad|spirit_lod|/spirit|highelf_add|woodelf_add
+leather gold    : giant|titan|storm_lord
+leather         : succubus|zombie|walkingdead|goblin-goblin|imp_orb|gremlin.*glass
+leather metal   : nightmare|/orcs/|_orc/|orcwarrior|orkwar|quarok|kujin|gothai|gremlin|goblin|cyclop|centaur
+leather metal   : demon(?!gate)|devil|balor|pitfiend|pitspawn|hornedleaper|hellhound|hound|cerberius|/imp|familiar|agrael|nelech|biara
+cloth           : flag|banner|_coat|vampire(lord)?_add
+cloth gold skin : (?<!renegades/archangel-)archangel_main|cleric|hungvulbody|demilich|flamemagebody|mage_nemet|runemage_body|beatris
+
+# ---- objects
+wood metal      : caravan|galley|chest|resours|/ore
+cloth metal skin : characters/|creatures/|heroes/|tmpcharacters
+cloth           : poster|/pack
+metal           : gold/|gold-gold|mercury
+crystal         : crystal|cristal|gems|ruby|sulfur
+leather metal gold : arte?facts?/|h5addon1

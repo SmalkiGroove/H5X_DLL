@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <math.h>
 #include <stdio.h>
+#include <map>
 #include <string>
 #include <vector>
 #include "FullRange.h"
@@ -192,40 +193,76 @@ HRESULT FullRange::set_shader(IDirect3DPixelShader9* shader) {
 void FullRange::release_uncut(Uncut& uncut) {
     release(uncut.shader);
     release(uncut.ground);
+    release(uncut.model);
 }
 
-// ---------------------------------------------------------------- terrain
+// ---------------------------------------------------------------- terrain and models
 
 static const UINT GROUND_CONSTANT = 20;         // the shaders of the game stop at 7
 static const char* const TEXTURE_READ = "tex2D(s0, i0.xy)";
 
-// The same vertex shader (1.1), with the position of the vertex as last texture coordinate: mov oT5, v0
-IDirect3DVertexShader9* FullRange::with_position(IDirect3DVertexShader9* shader) {
+// The same vertex shader (1.1), with the position of the vertex as last texture coordinate: mov oT5, v0, and its normal as
+// the one before. The game computes both in the world, also for its animated models
+const FullRange::Positioned& FullRange::with_position(IDirect3DVertexShader9* shader) {
     auto known = position_shaders.find(shader);
     if (known != position_shaders.end()) return known->second;
     shader->AddRef();                           // its address can't become the one of another shader
-    IDirect3DVertexShader9*& other = position_shaders[shader];
+    Positioned& other = position_shaders[shader];
     UINT size = 0;
     shader->GetFunction(nullptr, &size);
     std::vector<DWORD> code(size / sizeof(DWORD));
     if (code.size() < 2 || FAILED(shader->GetFunction(code.data(), &size)) || code[0] != D3DVS_VERSION(1, 1)) return other;
-    const DWORD output = 0x80000000 | (D3DSPR_TEXCRDOUT << D3DSP_REGTYPE_SHIFT) | 5;
+    const DWORD output = 0x80000000 | (D3DSPR_TEXCRDOUT << D3DSP_REGTYPE_SHIFT) | 5, normal_output = output - 1;
     const DWORD input = 0x80000000 | (D3DSPR_INPUT << D3DSP_REGTYPE_SHIFT) | D3DSP_NOSWIZZLE;
+    DWORD normal = 0;                           // its register
+    bool normal_output_used = false;
     for (size_t i = 1; i < code.size() && code[i] != D3DSIO_END; i++) {
         if ((code[i] & D3DSI_OPCODE_MASK) == D3DSIO_COMMENT && !(code[i] & 0x80000000))
             i += (code[i] & D3DSI_COMMENTSIZE_MASK) >> D3DSI_COMMENTSIZE_SHIFT;
         else if ((code[i] & ~D3DSP_WRITEMASK_ALL) == output) return other;                     // already used
+        else if ((code[i] & ~D3DSP_WRITEMASK_ALL) == normal_output) normal_output_used = true;
+        else if (code[i] == D3DSIO_DCL && i + 2 < code.size()) {
+            if ((code[i + 1] & 0xF000F) == D3DDECLUSAGE_NORMAL) normal = (code[i + 2] & ~D3DSP_WRITEMASK_ALL) | D3DSP_NOSWIZZLE;
+            i += 2;
+        }
     }
+    other.has_normal = normal && !normal_output_used;
     code.back() = D3DSIO_MOV;                   // it was the end
-    code.insert(code.end(), { output | D3DSP_WRITEMASK_ALL, input, D3DSIO_END });
-    device->CreateVertexShader(code.data(), &other);
+    code.insert(code.end(), { output | D3DSP_WRITEMASK_ALL, input });
+    if (other.has_normal) code.insert(code.end(), { D3DSIO_MOV, normal_output | D3DSP_WRITEMASK_ALL, normal });
+    code.push_back(D3DSIO_END);
+    device->CreateVertexShader(code.data(), &other.shader);
     return other;
+}
+
+bool FullRange::replace_vertex_shader(bool needs_normal) {
+    device->GetVertexShader(&game_vertex);
+    if (game_vertex) {
+        const Positioned& other = with_position(game_vertex);
+        if (other.shader && (other.has_normal || !needs_normal)) {
+            device->SetVertexShader(other.shader);
+            return true;
+        }
+    }
+    release(game_vertex);
+    return false;
+}
+
+bool FullRange::begin_draw() {
+    if (!active || !current || shader_source().empty()) return false;        // not loaded before the end of the first scene
+    if (current->version != shader_version()) {
+        current->version = shader_version();
+        current->model_tried = false;
+        release(current->ground);
+        release(current->model);
+    }
+    return begin_ground() || begin_model();
 }
 
 // The terrain is drawn in layers, each one with the transparency of its vertices over the ones below. Its textures have no
 // transparency (DXT1) and repeat: nothing else is drawn this way, except a few fading models, which get some relief too
 bool FullRange::begin_ground() {
-    if (!active || !current || current->source.find("s1,") == std::string::npos) return false;      // s1: receives shadows
+    if (current->source.find("s1,") == std::string::npos) return false;      // s1: receives shadows
     DWORD blend, address;
     device->GetRenderState(D3DRS_ALPHABLENDENABLE, &blend);
     device->GetSamplerState(0, D3DSAMP_ADDRESSU, &address);
@@ -238,9 +275,7 @@ bool FullRange::begin_ground() {
     release(image);
     if (desc.Format != D3DFMT_DXT1 || desc.Width < 512) return false;
 
-    if (current->version != shader_version()) {
-        current->version = shader_version();
-        release(current->ground);
+    if (!current->ground) {
         std::string source = current->source;
         const size_t at = source.find(TEXTURE_READ);
         if (at != std::string::npos && shader_setting("GROUND") > 0) {
@@ -253,13 +288,7 @@ bool FullRange::begin_ground() {
         }
     }
     if (!current->ground) return false;
-    device->GetVertexShader(&ground_vertex);
-    IDirect3DVertexShader9* vertex = ground_vertex ? with_position(ground_vertex) : nullptr;
-    if (!vertex) {
-        release(ground_vertex);
-        return false;
-    }
-    device->SetVertexShader(vertex);
+    if (!replace_vertex_shader(false)) return false;
 
     // the textures follow the axes of the map, and the relief is lit by its sun
     const GameScene& place = shown_game_scene();
@@ -273,10 +302,137 @@ bool FullRange::begin_ground() {
     return true;
 }
 
-void FullRange::end_ground() {
+// The material of a texture. The game does not have one: the textures are known by their content, listed by gen_materials.py
+struct TextureMaterial {
+    int material = -1;                              // in MATERIALS, -1: drawn as in the game
+    bool metal = false, gold = false, skin = false; // what the texture may hold besides, found by its color
+    bool horse = false;                             // horse of a knight: its coat is as gray as its armor, never metal
+};
+
+static const char* const MATERIALS[] = { "STONE", "CLOTH", "LEATHER", "SKIN", "SCALES", "FUR", "BONE", "WOOD", "CRYSTAL", "ICE", "LEAVES", "METAL" };
+static const int STONE = 0, SKIN = 3, METAL = 11, MATERIAL_COUNT = 12;
+
+// The values of a MATERIAL_* line of the .fx, read again when it changes
+static const float* material_values(int material) {
+    static float values[MATERIAL_COUNT][8];
+    static int version = -1;
+    if (version != shader_version()) {
+        version = shader_version();
+        for (int i = 0; i < MATERIAL_COUNT; i++) {
+            float* v = values[i];
+            const std::string name = std::string("#define MATERIAL_") + MATERIALS[i] + " ";
+            const size_t at = shader_source().find(name);
+            if (at == std::string::npos || sscanf_s(shader_source().c_str() + at + name.size(), "%f , %f , %f , %f , %f , %f", v, v + 1, v + 2, v + 3, v + 4, v + 5) != 6)
+                shader_log("MATERIAL_%s: 6 numbers expected", MATERIALS[i]);
+        }
+    }
+    return values[material];
+}
+
+// "<hash> <material> [metal] [gold] [skin] [horse]    # <image>"
+static std::map<unsigned long long, TextureMaterial> read_materials() {
+    std::map<unsigned long long, TextureMaterial> known;
+    char path[MAX_PATH], line[512];
+    path_next_to_dll("H5X_Materials.txt", path, MAX_PATH);
+    FILE* file = nullptr;
+    if (!fopen_s(&file, path, "r") && file) {
+        while (fgets(line, sizeof line, file)) {
+            if (char* comment = strchr(line, '#')) *comment = 0;
+            char* next = nullptr;
+            const char* word = strtok_s(line, " \t\r\n", &next);
+            if (!word) continue;
+            TextureMaterial& found = known[_strtoui64(word, nullptr, 16)];
+            while ((word = strtok_s(nullptr, " \t\r\n", &next)) != nullptr) {
+                if (found.material < 0) for (int i = 0; i < MATERIAL_COUNT; i++) if (!_stricmp(word, MATERIALS[i])) found.material = i;
+                if (!_stricmp(word, "metal")) found.metal = true;
+                if (!_stricmp(word, "gold") || !_stricmp(word, "metal")) found.gold = true;
+                if (!_stricmp(word, "skin")) found.skin = true;
+                if (!_stricmp(word, "horse")) found.horse = true;
+            }
+        }
+        fclose(file);
+    }
+    shader_log("H5X_Materials.txt: %u textures", (unsigned)known.size());
+    return known;
+}
+
+// The answer is kept on the texture
+static TextureMaterial material_of(IDirect3DTexture9* texture) {
+    static const GUID KIND = { 0x5b3c1e90, 0x7a52, 0x4d0e, { 0x9c, 0x11, 0x48, 0x35, 0x58, 0x4d, 0x61, 0x74 } };
+    static const std::map<unsigned long long, TextureMaterial> known = read_materials();
+    TextureMaterial found;
+    DWORD size = sizeof found;
+    if (SUCCEEDED(texture->GetPrivateData(KIND, &found, &size))) return found;
+
+    D3DSURFACE_DESC desc = {};
+    const DWORD levels = texture->GetLevelCount();
+    DWORD level = 0;
+    texture->GetLevelDesc(0, &desc);
+    while (max(desc.Width, desc.Height) > 64 && level + 1 < levels) texture->GetLevelDesc(++level, &desc);
+    UINT row = 0, rows = desc.Height;
+    if (desc.Format == D3DFMT_DXT1 || desc.Format == D3DFMT_DXT3 || desc.Format == D3DFMT_DXT5) {
+        row = (desc.Width + 3) / 4 * (desc.Format == D3DFMT_DXT1 ? 8 : 16);
+        rows = (desc.Height + 3) / 4;
+    } else if (desc.Format == D3DFMT_A8R8G8B8 || desc.Format == D3DFMT_X8R8G8B8) row = desc.Width * 4;
+    D3DLOCKED_RECT data;
+    if (row && desc.Pool != D3DPOOL_DEFAULT && SUCCEEDED(texture->LockRect(level, &data, nullptr, D3DLOCK_READONLY))) {
+        unsigned long long hash = 0xCBF29CE484222325ull;
+        for (UINT y = 0; y < rows; y++)
+            for (UINT x = 0; x < row; x++) hash = (hash ^ ((const BYTE*)data.pBits)[y * data.Pitch + x]) * 0x100000001B3ull;
+        texture->UnlockRect(level);
+        const auto entry = known.find(hash);
+        if (entry == known.end()) found.material = STONE;
+        else found = entry->second;
+    } else found.material = STONE;
+    texture->SetPrivateData(KIND, &found, sizeof found, 0);
+    return found;
+}
+
+// Everything else that is solid. Fading or see-through things (spells, decals, selection circles) don't write the depth
+bool FullRange::begin_model() {
+    if (!current->model_tried) {
+        current->model_tried = true;
+        std::string source = current->source;
+        const std::string result = "return float4(max(r0.xyz, 0.0), saturate(r0.w))";
+        const size_t at = source.find(result);
+        if (at != std::string::npos && source.find(TEXTURE_READ) != std::string::npos && shader_setting("MODEL") > 0) {
+            source.replace(at, result.size(), "return float4(model(s0, i0.xy, max(r0.xyz, 0.0), i4.xyz, i5.xyz), saturate(r0.w))");
+            if (ID3DBlob* compiled = compile_shader("#define MODEL_SHADER\n" + shader_source() + "\n" + source, "main", "ps_2_a")) {
+                device->CreatePixelShader((const DWORD*)compiled->GetBufferPointer(), &current->model);
+                compiled->Release();
+            }
+            shader_log("models: %s", current->model ? "ready" : "drawn as in the game");
+        }
+    }
+    DWORD depth;
+    if (!current->model || FAILED(device->GetRenderState(D3DRS_ZWRITEENABLE, &depth)) || !depth) return false;
+
+    TextureMaterial look;
+    look.material = STONE;
+    IDirect3DBaseTexture9* image = nullptr;
+    device->GetTexture(0, &image);
+    if (image && image->GetType() == D3DRTYPE_TEXTURE) look = material_of((IDirect3DTexture9*)image);
+    release(image);
+    if (look.material < 0 || !replace_vertex_shader(true)) return false;
+
+    float constants[7][4];
+    device->GetVertexShaderConstantF(9, constants[0], 1);       // the camera
+    device->GetVertexShaderConstantF(15, constants[1], 1);      // side of the sun
+    memcpy(constants[2], material_values(look.material), sizeof(float) * 8);
+    memcpy(constants[4], material_values(SKIN), sizeof(float) * 8);
+    constants[6][0] = look.metal || look.material == METAL ? 1.0f : 0.0f;
+    constants[6][1] = look.gold || look.material == METAL ? 1.0f : 0.0f;
+    constants[6][2] = look.skin ? 1.0f : 0.0f;
+    constants[6][3] = look.material == METAL ? 0.6f : look.horse ? -1.0f : 0.0f;     // paint and leather straps on the armour textures
+    device->SetPixelShaderConstantF(GROUND_CONSTANT, constants[0], 7);
+    device->SetPixelShader(current->model);
+    return true;
+}
+
+void FullRange::end_draw() {
     device->SetPixelShader(current->shader);
-    device->SetVertexShader(ground_vertex);
-    release(ground_vertex);
+    device->SetVertexShader(game_vertex);
+    release(game_vertex);
 }
 
 // ---------------------------------------------------------------- image
@@ -358,7 +514,7 @@ FullRange::~FullRange() {
     for (auto& shader : uncut_shaders) release_uncut(shader.second);
     for (auto& shader : position_shaders) {
         shader.first->Release();
-        release(shader.second);
+        release(shader.second.shader);
     }
 }
 
