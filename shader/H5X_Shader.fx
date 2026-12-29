@@ -16,8 +16,9 @@
 // Ambient occlusion: soft shadows in corners and where things touch the ground. Needs the game's antialiasing off
 #define AO_STRENGTH       1.00                       // 0 = none, 1 = strong
 #define AO_RADIUS         0.055                      // size of the shadows, part of the screen height
-#define AO_LARGEST        3.0                        // in the world (a map tile is 2)
+#define AO_LARGEST        2.0                        // in the world (a map tile is 2)
 #define AO_LARGEST_TOWN   1.1                        // towns are seen from far, with small buildings: no wide smears
+#define AO_BRIGHT         0.75                       // how much less on white surfaces, such as snow
 #define AO_COLOR          float3(0.16, 0.11, 0.12)   // of the darkest shadows, warm
 
 // Haze: strengthens the fog of the map, where it has one
@@ -77,11 +78,11 @@ static const float4 LOOKS[18][4] = {
     // terrains: grass
     { float4(0.97, 0.98, 0.97, 0.20), float4(1.02, 1.01, 1.02, 0.94), float4(0.88, 0.88, 0.82, 0.07), float4(0.97, -0.05, 0.70, 0.00) },
     // dirt (Necropolis lands): cold and misty
-    { float4(0.90, 0.98, 0.94, 0.15), float4(0.88, 1.00, 1.04, 0.78), float4(0.40, 0.45, 0.42, 0.32), float4(0.95, 0.03, 0.80, 0.36) },
+    { float4(0.90, 0.98, 0.94, 0.15), float4(0.88, 1.00, 1.04, 0.78), float4(0.46, 0.51, 0.48, 0.28), float4(1.10, 0.03, 0.80, 0.25) },
     // sand
     { float4(1.09, 1.02, 0.84, 1.00), float4(1.09, 0.96, 0.86, 1.00), float4(1.00, 0.86, 0.62, 0.28), float4(1.03, 0.03, 1.10, 0.00) },
     // snow: bleak, under a white sky
-    { float4(0.88, 0.94, 0.97, 0.00), float4(0.88, 0.97, 1.05, 0.55), float4(0.60, 0.66, 0.71, 0.34), float4(0.86, 0.05, 0.60, 0.26) },
+    { float4(0.88, 0.94, 0.97, 0.00), float4(0.90, 0.97, 1.06, 0.70), float4(0.68, 0.73, 0.78, 0.26), float4(1.00, 0.04, 0.70, 0.14) },
     // lava
     { float4(1.13, 0.96, 0.86, 0.80), float4(1.20, 0.86, 0.82, 1.08), float4(0.62, 0.22, 0.10, 0.28), float4(0.98, 0.11, 1.35, 0.00) },
     // subterranean
@@ -89,9 +90,9 @@ static const float4 LOOKS[18][4] = {
     // dwarven mines
     { float4(1.11, 1.00, 0.82, 1.00), float4(0.93, 0.91, 1.16, 1.04), float4(0.42, 0.26, 0.14, 0.22), float4(1.00, 0.07, 1.25, 0.00) },
     // taiga (orc lands): dusty
-    { float4(1.03, 0.97, 0.86, 0.60), float4(1.02, 0.96, 0.92, 0.84), float4(0.52, 0.44, 0.33, 0.30), float4(0.92, 0.04, 0.80, 0.32) },
+    { float4(1.03, 0.97, 0.86, 0.60), float4(1.02, 0.96, 0.92, 0.84), float4(0.58, 0.50, 0.39, 0.24), float4(1.13, 0.04, 0.85, 0.20) },
     // wasteland
-    { float4(1.03, 0.97, 0.86, 0.60), float4(1.02, 0.96, 0.92, 0.84), float4(0.52, 0.44, 0.33, 0.30), float4(0.92, 0.04, 0.80, 0.32) },
+    { float4(1.03, 0.97, 0.86, 0.60), float4(1.02, 0.96, 0.92, 0.84), float4(0.58, 0.50, 0.39, 0.24), float4(1.13, 0.04, 0.85, 0.20) },
     // towns: Haven
     { float4(1.04, 1.00, 0.95, 1.00), float4(1.00, 0.98, 1.04, 1.03), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.00, 1.05, 0.00) },
     // Preserve
@@ -135,7 +136,7 @@ static const float4 LOOKS[18][4] = {
 
 // Fire, smoke and spells
 #define EFFECTS           1         // 0 = as drawn by the game
-#define EFFECT_SOFT       0.60      // distance before the ground or a model where they start to fade (a map tile is 2)
+#define EFFECT_SOFT       0.20      // distance before the ground or a model where they start to fade (a map tile is 2)
 #define EFFECT_FIRE       1.00      // brightness of the flames: higher = whiter heart
 #define EFFECT_POWER      1.70      // of the magic
 #define EFFECT_CONTRAST   1.30      // between their weak and strong parts
@@ -737,8 +738,9 @@ float4 Fog : register(c4);          // visible part = x * distance + y
 float4 FogColor : register(c5);
 sampler2D Average : register(s5);       // one pixel: brightness of the scene
 sampler2D ShaftCells : register(s6);    // place, 1 / width and strength of each light shaft
-sampler2D Drawn : register(s7);         // the scene as drawn, before its tones: alpha above 1 on what makes its own light, 1 without it
+sampler2D Drawn : register(s7);         // the scene as drawn, before its tones: alpha above 1 on what makes its own light, below 0 on water, 1 without it
 sampler2D CloudCells : register(s8);    // random values of the clouds
+sampler2D Shining : register(s9);       // light added by the fire and the spells
 float4 CameraPosition : register(c6);   // in the world, z up; w: distance of the ground at the screen center, 0 without
 float4 CameraRight : register(c7);      // w: height of the ground
 float4 CameraUp : register(c8);         // w: time, seconds
@@ -1282,6 +1284,16 @@ float4 CompositePS(float2 uv : TEXCOORD0, Look look) : COLOR
     float haze = 0, shafts = 0, distant = 0, mist = 0, away = 0;
     // the unexplored parts of the map are drawn in black: no light nor haze there, it would show what they hide
     float explored = saturate(max(color.r, max(color.g, color.b)) * 8.0 - 0.1);
+    // fire and spells keep their colors: the look of the place is for what it lights
+    float burning = 0;
+    if (View.w > 0)
+    {
+        float3 shining = max(tex2Dlod(Shining, float4(uv, 0, 0)).rgb, 0.0);
+        burning = saturate(max(shining.r, max(shining.g, shining.b)) * 1.5);
+        look.light = lerp(look.light, 1.0, burning);
+        look.dark = lerp(look.dark, 1.0, burning);
+        look.tone.xy = lerp(look.tone.xy, float2(1.0, 0.0), burning);
+    }
     if (View.z > 0)
     {
         away = distance_at(uv);
@@ -1289,15 +1301,20 @@ float4 CompositePS(float2 uv : TEXCOORD0, Look look) : COLOR
         float2 half_size = half_size_at(uv, away);
         float light = lerp(1.0, half_size.x, AO_STRENGTH * (1.0 - haze));       // no shadow in the fog
         // lava and fire make their own light: known when drawn, or bright and nearly without blue, which no lit ground is
-        float glowing = saturate(tex2Dlod(Drawn, float4(uv, 0, 0)).a - 1.0);
+        float mark = tex2Dlod(Drawn, float4(uv, 0, 0)).a;
+        float glowing = saturate(mark - 1.0);
+        light = lerp(light, 1.0, saturate(-mark));          // on water it would be the shadows of the bottom
+        // white surfaces send the light back into their own hollows: snow has no dark ones
+        light = lerp(light, 1.0, AO_BRIGHT * smoothstep(0.25, 0.75, dot(color, LUMA)));
         glowing = max(glowing, smoothstep(0.35, 0.65, color.r) * smoothstep(0.62, 0.80, 1.0 - color.b / max(color.r, 0.001)));
+        glowing = max(glowing, burning);
         color *= lerp(AO_COLOR, 1.0, lerp(light, 1.0, glowing));
         if (Clouds.w > 0 && CLOUDS > 0)
         {
             float cloud = cloud_at(CameraPosition.xyz + ray_at(uv) * away);
-            color *= lerp(1.0, 1.0 + CLOUD_GAPS - cloud * (CLOUDS + CLOUD_GAPS) * CLOUD_TINT, Clouds.w * (1.0 - glowing));
+            color *= lerp(1.0, 1.0 + CLOUD_GAPS - cloud * (CLOUDS + CLOUD_GAPS) * CLOUD_TINT, Clouds.w * (1.0 - glowing) * (1.0 - saturate(look.tone.w * 1.8)));      // the sun is weak in the mist
         }
-        if (look.tone.w > 0.01 && CameraPosition.w > 0) mist = mist_at(CameraPosition.xyz + ray_at(uv) * away) * look.tone.w * explored * (1.0 - 0.6 * glowing);
+        if (look.tone.w > 0.01 && CameraPosition.w > 0) mist = mist_at(CameraPosition.xyz + ray_at(uv) * away) * look.tone.w * explored * (1.0 - 0.85 * glowing);
         haze = tex2Dlod(DepthBuffer, float4(uv, 0, 0)).r >= SKY ? 0.0 : sqrt(haze) * HAZE;
         color = lerp(color, FogColor.rgb * HAZE_TINT, haze);
 

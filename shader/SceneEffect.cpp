@@ -364,7 +364,7 @@ bool SceneEffect::apply(IDirect3DTexture9* image, IDirect3DTexture9* effects) {
                 device->GetDepthStencilSurface(&depth);
                 device->SetDepthStencilSurface(nullptr);
                 set_states();
-                for (DWORD sampler = 1; sampler < 9; sampler++) device->SetTexture(sampler, nullptr);
+                for (DWORD sampler = 1; sampler < 10; sampler++) device->SetTexture(sampler, nullptr);
 
                 // the depth buffer still holds the scene, when the game drew it with the one we gave
                 bool use_depth = has_camera && depth_buffer.surface && depth == depth_buffer.surface;
@@ -428,6 +428,7 @@ bool SceneEffect::apply(IDirect3DTexture9* image, IDirect3DTexture9* effects) {
                 draw(PASS_AVERAGE, average, wide_bloom);
                 device->SetTexture(5, average.texture);
                 device->SetTexture(7, image);                   // its alpha: the screen has none
+                device->SetTexture(9, effects);                 // light of the fire and spells
                 draw(PASS_COMPOSITE, graded, scene);
                 draw(PASS_SMOOTH, screen_target, graded);
 

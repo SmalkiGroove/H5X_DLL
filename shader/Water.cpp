@@ -179,6 +179,8 @@ void Water::load() {
     }
 }
 
+static const D3DRENDERSTATETYPE MARK_STATES[4] = { D3DRS_BLENDOPALPHA, D3DRS_SRCBLENDALPHA, D3DRS_DESTBLENDALPHA, D3DRS_COLORWRITEENABLE };
+
 bool Water::begin_draw(IDirect3DSurface9* scene, UINT scene_width, UINT scene_height) {
     if (failed || shader_source().empty()) return false;
     device->GetVertexShader(&game_vertex);
@@ -258,12 +260,25 @@ bool Water::begin_draw(IDirect3DSurface9* scene, UINT scene_width, UINT scene_he
     device->GetRenderState(D3DRS_ALPHATESTENABLE, &game_alpha_test);
     device->SetRenderState(D3DRS_FOGENABLE, FALSE);             // in our shader: what is under the water has it already
     device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+    // The water does not write the depth: what reads it later sees the bottom. A negative alpha in the scene tells where it is
+    device->GetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, &game_separate);
+    marked = liquid != LAVA && onto == D3DBLEND_INVSRCALPHA && !game_separate;
+    if (marked) {
+        for (int i = 0; i < ARRAYSIZE(MARK_STATES); i++) device->GetRenderState(MARK_STATES[i], &game_mark[i]);
+        const DWORD values[] = { D3DBLENDOP_REVSUBTRACT, D3DBLEND_ONE, D3DBLEND_ZERO, 0xF };
+        for (int i = 0; i < ARRAYSIZE(MARK_STATES); i++) device->SetRenderState(MARK_STATES[i], values[i]);
+        device->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, TRUE);
+    }
     device->SetVertexShader(vertex_shader);
     device->SetPixelShader(pixel_shaders[liquid]);
     return true;
 }
 
 void Water::end_draw() {
+    if (marked) {
+        device->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
+        for (int i = 0; i < ARRAYSIZE(MARK_STATES); i++) device->SetRenderState(MARK_STATES[i], game_mark[i]);
+    }
     device->SetRenderState(D3DRS_FOGENABLE, game_fog);
     device->SetRenderState(D3DRS_ALPHATESTENABLE, game_alpha_test);
     device->SetVertexShader(game_vertex);

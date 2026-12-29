@@ -44,6 +44,8 @@ private:
     bool copied = false, failed = false;
 
     // state of the game during a replaced draw
+    bool marked = false;
+    DWORD game_separate = FALSE, game_mark[4] = {};
     IDirect3DVertexShader9* game_vertex = nullptr;
     IDirect3DPixelShader9* game_pixel = nullptr;
     IDirect3DBaseTexture9* game_textures[SAMPLERS] = {};
