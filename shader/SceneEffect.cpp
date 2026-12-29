@@ -75,6 +75,11 @@ ID3DBlob* compile_shader(const std::string& source, const char* entry, const cha
     return code;
 }
 
+static std::string source_in_use;
+static int source_version;
+const std::string& shader_source() { return source_in_use; }
+int shader_version() { return source_version; }
+
 // Compiles everything first: a shader file with an error leaves the current shaders in place
 bool SceneEffect::load_shaders() {
     static const char* const entries[PASS_COUNT] = { "TonePS", "BrightPS", "DownsamplePS", "BlurPS", "OcclusionPS", "OcclusionBlurPS", "ShaftsPS", "CompositePS", "SmoothPS" };
@@ -99,6 +104,8 @@ bool SceneEffect::load_shaders() {
         release_shaders();
         vertex_shader = new_vertex;
         for (int i = 0; i < PASS_COUNT; i++) pixel_shaders[i] = new_pixel[i];
+        source_in_use = source;
+        source_version++;
         return true;
     };
 

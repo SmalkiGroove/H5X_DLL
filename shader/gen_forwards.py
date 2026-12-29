@@ -9,7 +9,7 @@ OWN = {
     "IDirect3D9": {"QueryInterface", "AddRef", "Release", "CreateDevice"},
     "IDirect3DDevice9": {"QueryInterface", "AddRef", "Release", "GetDirect3D",
                          "GetAvailableTextureMem", "Reset", "Present",
-                         "SetVertexShaderConstantF", "CreatePixelShader", "SetPixelShader",
+                         "SetVertexShaderConstantF", "CreatePixelShader", "SetPixelShader", "DrawIndexedPrimitive",
                          "SetRenderTarget", "GetRenderTarget", "StretchRect", "GetRenderTargetData"},
 }
 source = Path(sys.argv[1]).read_text()

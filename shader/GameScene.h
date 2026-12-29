@@ -31,4 +31,5 @@ const float GROUND_HEIGHT = 2.0f;                               // of the maps, 
 
 void set_drawn_screen(void* screen);                            // the NUI::CBaseScreen whose 3D scene was just drawn
 const GameScene& read_game_scene(const Camera& camera);         // once per frame, after the scene is drawn
+const GameScene& shown_game_scene();                            // the last one read
 void set_test_place(int place);                                 // test program: a place without the game

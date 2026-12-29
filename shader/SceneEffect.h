@@ -6,6 +6,8 @@
 
 // Number given to a #define of the shader file (the built-in one without a file), 0 when it is not there
 float shader_setting(const char* name);
+const std::string& shader_source();             // the text of the shader file in use, empty before it is loaded
+int shader_version();                           // changes each time it is loaded, 0 before
 // Null when it does not compile (logged)
 ID3DBlob* compile_shader(const std::string& source, const char* entry, const char* profile);
 

@@ -109,9 +109,73 @@ static const float4 LOOKS[18][4] = {
 // Vignette: darker corners
 #define VIGNETTE          0.20                       // 0 = none
 
+// Ground of the maps and battlefields. The game draws it as a flat photograph, repeated. Not available with the
+// antialiasing of the game
+#define GROUND            1.00                       // of everything below, 0 = as the game draws it
+#define GROUND_RELIEF     1.00                       // hollows in the shade, tops of the grass and stones in the light
+#define GROUND_SUN        0.30                       // part of the relief lit from the side of the sun
+#define GROUND_GRAIN      0.18                       // finer detail when seen from near, where the texture is blurred
+#define GROUND_VARIATION  0.50                       // lighter and darker areas, which hide the repetition
+
 // Read when the game starts only. They replace the settings of the game, 0 = keeps its own
 #define TEXTURE_FILTER    16                         // sharpness of the ground and models seen at an angle: 2, 4, 8 or 16
 #define SHADOW_SIZE       2048                       // detail of the cast shadows: 1024 or 2048 (4096 loses the ones of buildings)
+
+// ---------------------------------------------------------------- ground
+
+#ifdef GROUND_SHADER            // compiled with the shader of the game that draws the terrain, which calls `ground`
+
+float4 GroundSun : register(c20);       // xy: side of the sun, along the texture
+float4 GroundSize : register(c21);      // of a texel, of the texture in texels
+
+float ground_height(float3 color) { return dot(color, float3(0.35, 0.50, 0.15)); }
+
+float random_at(float2 cell) { return frac(sin(dot(cell, float2(12.9898, 78.233))) * 43758.5453); }
+
+// Between 0 and 1, 0.5 on average
+float smooth_noise(float2 at)
+{
+    float2 cell = floor(at), inside = at - cell;
+    inside *= inside * (3.0 - 2.0 * inside);
+    return lerp(lerp(random_at(cell), random_at(cell + float2(1, 0)), inside.x),
+                lerp(random_at(cell + float2(0, 1)), random_at(cell + float2(1, 1)), inside.x), inside.y);
+}
+
+// The color of the texture of a layer
+// uv: starts again with each block of the terrain, by whole textures. place: on the map (a tile is 2)
+float4 ground(sampler2D image, float2 uv, float2 place)
+{
+    float4 color = tex2D(image, uv);
+    float level = max(ground_height(tex2Dbias(image, float4(uv, 0, 3.5)).rgb), 0.02);
+    float2 across = ddx(uv) * GroundSize.zw, along = ddy(uv) * GroundSize.zw;
+    float texels = sqrt(max(dot(across, across), dot(along, along)));      // in a pixel: under 1, the texture is enlarged
+
+    // light tones are higher: the hollows between the blades of grass or the stones are in the shade, the tops catch the
+    // light. This looks right from every side
+    float height = ground_height(color.rgb), smooth_height = ground_height(tex2Dbias(image, float4(uv, 0, 1.5)).rgb);
+    float hollow = ((height - smooth_height) * 0.8 + (smooth_height - level) * 1.2) / level;
+    hollow *= hollow < 0.0 ? 1.0 : 0.6;
+    // and a little light from the side of the sun: lit from below, more would turn the stones into holes
+    float2 step = GroundSun.xy * GroundSize.xy * max(texels, 1.0) * 1.5;
+    float side = (ground_height(tex2Dbias(image, float4(uv - step, 0, 0.7)).rgb)
+                - ground_height(tex2Dbias(image, float4(uv + step, 0, 0.7)).rgb)) / level;
+    float relief = clamp((hollow + side * GROUND_SUN) * GROUND_RELIEF, -0.60, 0.60);
+
+    // finer than the texels. Not made from the texture itself: a paved floor would get small paving stones in the large ones
+    float2 texel = frac(uv) * GroundSize.zw;
+    float grain = smooth_noise(float2(texel.x * 0.8 - texel.y * 0.6, texel.x * 0.6 + texel.y * 0.8) * 0.9)
+                + smooth_noise(texel * 1.9 + 7.0) - 1.0;
+    grain *= GROUND_GRAIN * saturate(1.5 - texels);
+
+    // lighter and darker areas, of two sizes
+    float area = smooth_noise(float2(place.x * 0.8 - place.y * 0.6, place.x * 0.6 + place.y * 0.8) / 7.0) * 0.6
+               + smooth_noise(place / 2.6) * 0.4 - 0.5;
+
+    float3 result = color.rgb * (1.0 + relief) * (1.0 + clamp(grain, -0.5, 0.6)) * (1.0 + area * GROUND_VARIATION);
+    return float4(lerp(color.rgb, result, GROUND), color.a);
+}
+
+#else
 
 // ---------------------------------------------------------------- inputs
 
@@ -558,3 +622,5 @@ float4 SmoothPS(float2 uv : TEXCOORD0) : COLOR
     }
     return float4(color, 1);
 }
+
+#endif

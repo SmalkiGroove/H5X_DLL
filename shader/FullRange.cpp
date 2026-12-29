@@ -1,6 +1,8 @@
 #include <windows.h>
+#include <math.h>
 #include <stdio.h>
 #include <string>
+#include <vector>
 #include "FullRange.h"
 #include "SceneEffect.h"
 #include "Log.h"
@@ -158,14 +160,19 @@ void FullRange::on_create_shader(const DWORD* code, IDirect3DPixelShader9* shade
     // the address may be the one of a shader the game has freed
     auto known = uncut_shaders.find(shader);
     if (known != uncut_shaders.end()) {
-        known->second->Release();
+        if (current == &known->second) current = nullptr;
+        release_uncut(known->second);
         uncut_shaders.erase(known);
     }
     const std::string source = translate_shader(code, false);
     if (source.empty()) return;
     IDirect3DPixelShader9* other = nullptr;
     if (ID3DBlob* compiled = compile_shader(source, "main", "ps_2_0")) {
-        if (SUCCEEDED(device->CreatePixelShader((const DWORD*)compiled->GetBufferPointer(), &other))) uncut_shaders[shader] = other;
+        if (SUCCEEDED(device->CreatePixelShader((const DWORD*)compiled->GetBufferPointer(), &other))) {
+            Uncut& uncut = uncut_shaders[shader];
+            uncut.shader = other;
+            uncut.source = source;
+        }
         compiled->Release();
     }
 }
@@ -178,7 +185,98 @@ HRESULT FullRange::set_shader(IDirect3DPixelShader9* shader) {
         game_shader = shader;
     }
     auto known = uncut_shaders.find(shader);
-    return device->SetPixelShader(known != uncut_shaders.end() ? known->second : shader);
+    current = known != uncut_shaders.end() ? &known->second : nullptr;
+    return device->SetPixelShader(current ? current->shader : shader);
+}
+
+void FullRange::release_uncut(Uncut& uncut) {
+    release(uncut.shader);
+    release(uncut.ground);
+}
+
+// ---------------------------------------------------------------- terrain
+
+static const UINT GROUND_CONSTANT = 20;         // the shaders of the game stop at 7
+static const char* const TEXTURE_READ = "tex2D(s0, i0.xy)";
+
+// The same vertex shader (1.1), with the position of the vertex as last texture coordinate: mov oT5, v0
+IDirect3DVertexShader9* FullRange::with_position(IDirect3DVertexShader9* shader) {
+    auto known = position_shaders.find(shader);
+    if (known != position_shaders.end()) return known->second;
+    shader->AddRef();                           // its address can't become the one of another shader
+    IDirect3DVertexShader9*& other = position_shaders[shader];
+    UINT size = 0;
+    shader->GetFunction(nullptr, &size);
+    std::vector<DWORD> code(size / sizeof(DWORD));
+    if (code.size() < 2 || FAILED(shader->GetFunction(code.data(), &size)) || code[0] != D3DVS_VERSION(1, 1)) return other;
+    const DWORD output = 0x80000000 | (D3DSPR_TEXCRDOUT << D3DSP_REGTYPE_SHIFT) | 5;
+    const DWORD input = 0x80000000 | (D3DSPR_INPUT << D3DSP_REGTYPE_SHIFT) | D3DSP_NOSWIZZLE;
+    for (size_t i = 1; i < code.size() && code[i] != D3DSIO_END; i++) {
+        if ((code[i] & D3DSI_OPCODE_MASK) == D3DSIO_COMMENT && !(code[i] & 0x80000000))
+            i += (code[i] & D3DSI_COMMENTSIZE_MASK) >> D3DSI_COMMENTSIZE_SHIFT;
+        else if ((code[i] & ~D3DSP_WRITEMASK_ALL) == output) return other;                     // already used
+    }
+    code.back() = D3DSIO_MOV;                   // it was the end
+    code.insert(code.end(), { output | D3DSP_WRITEMASK_ALL, input, D3DSIO_END });
+    device->CreateVertexShader(code.data(), &other);
+    return other;
+}
+
+// The terrain is drawn in layers, each one with the transparency of its vertices over the ones below. Its textures have no
+// transparency (DXT1) and repeat: nothing else is drawn this way, except a few fading models, which get some relief too
+bool FullRange::begin_ground() {
+    if (!active || !current || current->source.find("s1,") == std::string::npos) return false;      // s1: receives shadows
+    DWORD blend, address;
+    device->GetRenderState(D3DRS_ALPHABLENDENABLE, &blend);
+    device->GetSamplerState(0, D3DSAMP_ADDRESSU, &address);
+    if (!blend || address != D3DTADDRESS_WRAP) return false;
+
+    D3DSURFACE_DESC desc = {};
+    IDirect3DBaseTexture9* image = nullptr;
+    device->GetTexture(0, &image);
+    if (image && image->GetType() == D3DRTYPE_TEXTURE && image->GetLevelCount() > 1) ((IDirect3DTexture9*)image)->GetLevelDesc(0, &desc);
+    release(image);
+    if (desc.Format != D3DFMT_DXT1 || desc.Width < 512) return false;
+
+    if (current->version != shader_version()) {
+        current->version = shader_version();
+        release(current->ground);
+        std::string source = current->source;
+        const size_t at = source.find(TEXTURE_READ);
+        if (at != std::string::npos && shader_setting("GROUND") > 0) {
+            source.replace(at, strlen(TEXTURE_READ), "ground(s0, i0.xy, i5.xy)");
+            if (ID3DBlob* compiled = compile_shader("#define GROUND_SHADER\n" + shader_source() + "\n" + source, "main", "ps_2_a")) {
+                device->CreatePixelShader((const DWORD*)compiled->GetBufferPointer(), &current->ground);
+                compiled->Release();
+            }
+            shader_log("ground: %s", current->ground ? "ready" : "drawn as in the game");
+        }
+    }
+    if (!current->ground) return false;
+    device->GetVertexShader(&ground_vertex);
+    IDirect3DVertexShader9* vertex = ground_vertex ? with_position(ground_vertex) : nullptr;
+    if (!vertex) {
+        release(ground_vertex);
+        return false;
+    }
+    device->SetVertexShader(vertex);
+
+    // the textures follow the axes of the map, and the relief is lit by its sun
+    const GameScene& place = shown_game_scene();
+    const float slope = place.has_sun ? hypotf(place.sunlight[0], place.sunlight[1]) : 0;
+    const float constants[2][4] = {
+        { slope > 0.05f ? -place.sunlight[0] / slope : 0.7f, slope > 0.05f ? -place.sunlight[1] / slope : 0.7f, 0, 0 },
+        { 1.0f / desc.Width, 1.0f / desc.Height, (float)desc.Width, (float)desc.Height },
+    };
+    device->SetPixelShaderConstantF(GROUND_CONSTANT, constants[0], 2);
+    device->SetPixelShader(current->ground);
+    return true;
+}
+
+void FullRange::end_ground() {
+    device->SetPixelShader(current->shader);
+    device->SetVertexShader(ground_vertex);
+    release(ground_vertex);
 }
 
 // ---------------------------------------------------------------- image
@@ -241,6 +339,7 @@ void FullRange::begin() {
 IDirect3DTexture9* FullRange::end() {
     if (!active) return nullptr;
     active = false;
+    current = nullptr;
     bind(surface, screen);
     device->SetPixelShader(game_shader);
     release(game_shader);
@@ -256,11 +355,16 @@ void FullRange::copy_to_screen() {
 
 FullRange::~FullRange() {
     release_all();
-    for (auto& shader : uncut_shaders) shader.second->Release();
+    for (auto& shader : uncut_shaders) release_uncut(shader.second);
+    for (auto& shader : position_shaders) {
+        shader.first->Release();
+        release(shader.second);
+    }
 }
 
 void FullRange::release_all() {
     active = failed = false;
+    current = nullptr;
     release(game_shader);
     release(surface);
     release(texture);

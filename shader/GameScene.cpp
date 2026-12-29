@@ -158,6 +158,8 @@ const GameScene& read_game_scene(const Camera& camera) {
     return shown = blended;
 }
 
+const GameScene& shown_game_scene() { return shown; }
+
 void set_test_place(int place) {
     shown.places[PLACE_OTHER] = 0;
     shown.places[place] = 1;
