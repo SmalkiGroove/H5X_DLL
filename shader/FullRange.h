@@ -51,10 +51,11 @@ private:
         IDirect3DPixelShader9* model = nullptr;                 // the same for the models
         IDirect3DPixelShader9* soft = nullptr;                  // the same for what else receives shadows
         IDirect3DPixelShader9* light = nullptr;                 // the same for the effects that add their light
+        IDirect3DPixelShader9* veil = nullptr;                  // the same for the transparent models: beams, spheres
         std::string source;                                     // of the first one
         bool particles = false;                                 // the one of the particles, which has nothing cut: no `shader`
         int version = 0;                                        // of the shader file `ground` and `model` were compiled with
-        bool ground_tried = false, model_tried = false, soft_tried = false, light_tried = false;
+        bool ground_tried = false, model_tried = false, soft_tried = false, light_tried = false, veil_tried = false;
     };
 
     bool create();

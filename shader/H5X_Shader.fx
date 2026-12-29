@@ -107,6 +107,10 @@ static const float4 LOOKS[18][4] = {
 #define EFFECT_CONTRAST   1.30      // between their weak and strong parts
 #define EFFECT_COLOR      1.60      // of the magic: higher = deeper colors, only pale in the heart
 #define EFFECT_LIGHT      0.25      // light received by what is around
+#define EFFECT_SMOOTH     5.0       // the grain behind the light of fire and spells is smoothed over so many pixels
+#define EFFECT_VEIL       0.70      // how much strong magic hides what is behind, 0 = the ground shows through
+#define EFFECT_CALM       0.80      // light of the spells on the ground made softer and less colored, 0 = as in the game
+#define EFFECT_RAW        1.00      // pure greens and violets made less raw, 0 = as drawn by the game
 
 // The game cuts everything above white: white feathers, snow, sunlit stone. We get it whole, and compress the tones from
 // this one up instead. Lower = more detail in the light parts, but a duller image (0.30 to 0.90)
@@ -288,6 +292,17 @@ float4 ground(sampler2D image, float2 uv, float2 place)
     return float4(lerp(color.rgb, result, GROUND), color.a);
 }
 
+// The lights of the spells are added to the ones of the place, even in the shade, where little comes otherwise. So strong,
+// they bring out the grain of the ground and stain it with a raw color. The light of a fire (red) is changed less
+float4 ground_lit(float4 color, float3 shade)
+{
+    float light = max(shade.r, max(shade.g, shade.b));
+    float spell = smoothstep(0.35, 0.80, light) * clamp(1.0 - (shade.r - max(shade.g, shade.b)) / max(light, 0.01) * 4.0, 0.45, 1.0) * EFFECT_CALM;
+    color.rgb /= lerp(1.0, max(shade / max(light, 0.01), 0.25), spell);
+    color.rgb *= pow(max(max(color.r, max(color.g, color.b)), 0.02) / 0.42, -0.75 * spell);
+    return color;
+}
+
 #elif defined(MODEL_SHADER)     // compiled with the shaders of the game that draw the models, which end with `model`
 
 float4 Camera : register(c20);          // in the world
@@ -388,10 +403,33 @@ float3 model(sampler2D image, float2 uv, float3 lit, float3 normal, float3 place
 
 struct Effect { float4 scene : COLOR0, light : COLOR1; };
 
+// Pure green and violet look like lamps: the green turns to the yellow of poison, both get darker
+float3 calm(float3 color)
+{
+    float most = max(color.r, max(color.g, color.b));
+    float green = saturate((color.g - max(color.r, color.b)) / max(most, 0.001));
+    float violet = saturate((min(color.r * 1.6, color.b) - color.g) / max(most, 0.001));
+    green = smoothstep(0.0, 0.7, green) * EFFECT_RAW;
+    violet = smoothstep(0.1, 0.9, violet) * EFFECT_RAW;
+    color.rgb += most * (green * float3(lerp(0.30, 0.0, saturate(color.r / max(most, 0.001) * 1.5)), -0.42, 0.14) + violet * float3(0.04, 0.24, -0.34));
+    return color;
+}
+
 // A model that only adds its color, multiplied by its alpha
 Effect effect_light(float4 color)
 {
+    color.rgb = calm(color.rgb);
     Effect result = { color, color };
+    return result;
+}
+
+// A transparent model: beams, spheres and veils of light. Only what is lighter than white is light, the rest is a color like
+// any other. The part of the scene it hides also hides the light behind
+Effect effect_veil(float4 color)
+{
+    color.rgb = calm(color.rgb);
+    float shines = smoothstep(0.90, 1.50, max(color.r, max(color.g, color.b)));
+    Effect result = { color, float4(color.rgb * shines, color.a) };
     return result;
 }
 
@@ -413,6 +451,8 @@ Effect ParticlePS(float4 tint : COLOR0, float4 seen : COLOR1, float2 uv : TEXCOO
     float3 side = normalize(cross(ddx(place.xyz), ddy(place.xyz)));
     float faces = smoothstep(0.80, 0.95, abs(dot(side, normalize(ToScreen[2].xyz))));
     color *= lerp(1.0, smoothstep(0.0, 1.0, (behind - away) / EFFECT_SOFT), faces);
+
+    color.rgb = calm(color.rgb);
 
     // smoke is not light
     float most = max(color.r, max(color.g, color.b));
@@ -687,13 +727,17 @@ float4 TonePS(float2 uv : TEXCOORD0) : COLOR
 {
     float4 drawn = tex2Dlod(Source, float4(uv, 0, 0));
     float3 color = drawn.rgb, effects = 0;
+    float spell = 0;        // light of a spell received here, fire apart
     if (View.w > 0)
     {
         // what is around fire and spells receives their light
         effects = max(tex2Dlod(NearBloom, float4(uv, 0, 0)).rgb, 0.0);
         color = max(color - effects, 0.0);
-        color *= 1.0 + (1.0 - exp(-tex2Dlod(WideBloom, float4(uv, 0, 0)).rgb * 2.0)) * EFFECT_LIGHT;
+        float3 around = 1.0 - exp(-tex2Dlod(WideBloom, float4(uv, 0, 0)).rgb * 2.0);
+        color *= 1.0 + around * EFFECT_LIGHT;
+        spell = strongest(around) * saturate(1.0 - (around.r - around.b) / max(strongest(around), 0.001) * 1.5);
     }
+    float strength = strongest(effects);
     color = clamp(color, 0.0, 4.0);
     float tone = strongest(color);
     [branch] if (tone > LIGHT_FROM)
@@ -711,26 +755,49 @@ float4 TonePS(float2 uv : TEXCOORD0) : COLOR
             weights += weight;
         }
         float area = sum / weights;
-        color *= lowered(area) / area * pow(max(tone, 0.001) / area, LIGHT_CONTRAST * smoothstep(LIGHT_FROM, 1.0, tone));
+        color *= lowered(area) / area * pow(max(tone, 0.001) / area, LIGHT_CONTRAST * (1.0 - spell) * smoothstep(LIGHT_FROM, 1.0, tone));
         // the very light keeps less of the color of the sun: white feathers stay white
         color = lerp(color, strongest(color), LIGHT_WHITENESS * saturate((area - 0.8) * 2.0));
         // what still stands out above white
         tone = strongest(color);
         color *= lerp(1.0, (0.9 + 0.1 * (1.0 - exp((0.9 - tone) * 10.0))) / max(tone, 0.001), step(0.9, tone));
-        color = lerp(color, as_drawn, strong);
+        // nor is what shines: the heart of an explosion or of a beam is white, not gray
+        color = lerp(color, as_drawn, max(strong, saturate(strength * 3.0)));
     }
     // The effects drawn over each other add up far above white, where the game cuts them. Magic is lowered as a whole and
     // keeps its color, deep where it is weak. The flames keep the color the game gives them, up to white in their heart,
     // but reach it slowly: some drawing is left
-    float strength = strongest(effects);
     if (strength > 0.001)
     {
         float3 hue = max(effects / strength, 0.001);
         float heat = 1.0 - exp(-pow(strength * EFFECT_POWER, EFFECT_CONTRAST));
-        float3 magic = pow(hue, lerp(EFFECT_COLOR, 0.9, heat * heat * heat)) * heat * 0.8;
+        float white = heat * heat * heat;
+        float3 magic = pow(hue, lerp(EFFECT_COLOR, 0.9, white)) * heat * lerp(0.80, 0.96, white);
+        magic = lerp(magic, 1.0, 0.65 * smoothstep(2.5, 8.0, strength));       // far above white, white again
         float3 flames = effects * EFFECT_FIRE;
         flames /= pow(1.0 + flames * flames * flames, 1.0 / 3.0);
-        color = 1.0 - (1.0 - saturate(color)) * (1.0 - lerp(magic, flames, saturate((hue.r - hue.b) * 1.5)));
+        float fire = saturate((hue.r - hue.b) * 1.5);
+        // the grain of what is behind does not show through an even light: a halo, a beam. Flames keep it, it is part of them
+        [branch] if (heat > 0.05)
+        {
+            float3 behind = 0;
+            float uneven = 0;
+            for (int i = 0; i < 12; i++)
+            {
+                float2 place = uv + float2(cos(i * 2.39996), sin(i * 2.39996)) * sqrt((i + 0.5) / 12.0) * EFFECT_SMOOTH * Sizes.xy;
+                float3 light = tex2Dlod(NearBloom, float4(place, 0, 0)).rgb;
+                behind += min(max(tex2Dlod(Source, float4(place, 0, 0)).rgb - light, 0.0), 1.0);
+                uneven += abs(strongest(light) - strength);
+            }
+            float smoother = (dot(behind, LUMA) / 12.0 + 0.02) / (dot(min(max(drawn.rgb - effects, 0.0), 1.0), LUMA) + 0.02);
+            color *= pow(clamp(smoother, 0.4, 2.5), saturate(heat * 1.5) * (1.0 - fire * smoothstep(0.05, 0.20, uneven / 12.0 / strength)));
+        }
+        // strong magic hides the ground
+        color = saturate(color) * (1.0 - heat * EFFECT_VEIL * (1.0 - fire));
+        color = 1.0 - (1.0 - color) * (1.0 - lerp(magic, flames, fire));
+        // what the game draws white in a warm light is white-hot: a beam, the heart of an explosion
+        float hot = smoothstep(0.70, 1.20, min(drawn.r, min(drawn.g, drawn.b))) * saturate((hue.r - hue.b) * 5.0) * saturate(strength * 3.0);
+        color = lerp(color, max(color, float3(1.0, 0.98, 0.93)), hot);
     }
     return float4(color, saturate(drawn.a - 1.0));         // what makes its own light
 }
