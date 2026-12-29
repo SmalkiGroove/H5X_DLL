@@ -310,7 +310,25 @@ bool FullRange::begin_draw() {
     if (!active || shader_source().empty()) return false;        // not loaded before the end of the first scene
     water_drawn = water.begin_draw(surface, width, height);
     if (water_drawn) return true;
-    if (!current) return false;
+    const bool mark_kept = keep_mark();
+    return current && begin_own_draw() || mark_kept;
+}
+
+// The alpha of the scene marks what makes its own light (`own_light`). What only adds its light, like the circle under the
+// hero, would add its alpha too: whole squares of ground were marked, and had no contact shadows nor clouds
+bool FullRange::keep_mark() {
+    DWORD blend = FALSE, onto = 0, writes = 0;
+    device->GetRenderState(D3DRS_ALPHABLENDENABLE, &blend);
+    if (!blend) return false;
+    device->GetRenderState(D3DRS_DESTBLEND, &onto);
+    device->GetRenderState(D3DRS_COLORWRITEENABLE, &writes);
+    if (onto != D3DBLEND_ONE || !(writes & D3DCOLORWRITEENABLE_ALPHA)) return false;
+    game_color_write = writes;
+    device->SetRenderState(D3DRS_COLORWRITEENABLE, writes & ~D3DCOLORWRITEENABLE_ALPHA);
+    return true;
+}
+
+bool FullRange::begin_own_draw() {
     if (current->version != shader_version()) {
         current->version = shader_version();
         current->ground_tried = current->model_tried = current->soft_tried = current->light_tried = current->veil_tried = false;
@@ -425,6 +443,26 @@ bool FullRange::begin_soft_shadow() {
     return true;
 }
 
+// The random values of `smooth_noise`
+bool FullRange::create_noise() {
+    if (noise) return true;
+    const UINT SIZE = 256;
+    D3DLOCKED_RECT data;
+    if (FAILED(device->CreateTexture(SIZE, SIZE, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &noise, nullptr))) return false;
+    if (FAILED(noise->LockRect(0, &data, nullptr, 0))) {
+        release(noise);
+        return false;
+    }
+    unsigned random = 20261229;
+    for (UINT y = 0; y < SIZE; y++)
+        for (UINT x = 0; x < SIZE; x++) {
+            random = random * 1664525u + 1013904223u;
+            ((DWORD*)((BYTE*)data.pBits + y * data.Pitch))[x] = 0xFF000000 | (random >> 24) * 0x010101;
+        }
+    noise->UnlockRect(0);
+    return true;
+}
+
 // The terrain is drawn in layers, each one with the transparency of its vertices over the ones below. Its textures have no
 // transparency (DXT1) and repeat: nothing else is drawn this way, except a few fading models, which get some relief too
 bool FullRange::begin_ground() {
@@ -458,8 +496,17 @@ bool FullRange::begin_ground() {
             shader_log("ground: %s", current->ground ? "ready" : "drawn as in the game");
         }
     }
-    if (!current->ground) return false;
+    if (!current->ground || !create_noise()) return false;
     if (!replace_vertex_shader(false)) return false;
+
+    ground_drawn = true;
+    device->GetTexture(DEPTH_SAMPLER, &game_texture);
+    device->SetTexture(DEPTH_SAMPLER, noise);
+    static const DWORD values[] = { D3DTADDRESS_WRAP, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_LINEAR, D3DTEXF_NONE };
+    for (int i = 0; i < ARRAYSIZE(DEPTH_STATES); i++) {
+        device->GetSamplerState(DEPTH_SAMPLER, DEPTH_STATES[i], &game_sampler[i]);
+        device->SetSamplerState(DEPTH_SAMPLER, DEPTH_STATES[i], values[i]);
+    }
 
     // the textures follow the axes of the map, and the relief is lit by its sun
     const GameScene& place = shown_game_scene();
@@ -639,16 +686,18 @@ void FullRange::end_draw() {
         water.end_draw();
         return;
     }
-    if (effect_drawn) {
-        effect_drawn = false;
-        device->SetRenderTarget(1, nullptr);
-        if (current->particles) {
-            device->SetTexture(DEPTH_SAMPLER, game_texture);
-            release(game_texture);
-            for (int i = 0; i < ARRAYSIZE(DEPTH_STATES); i++) device->SetSamplerState(DEPTH_SAMPLER, DEPTH_STATES[i], game_sampler[i]);
-            device->SetRenderState(D3DRS_ALPHATESTENABLE, game_alpha_test);
-        }
+    if (game_color_write) device->SetRenderState(D3DRS_COLORWRITEENABLE, game_color_write);
+    game_color_write = 0;
+    if (!current) return;           // the shader of the game was left in place
+    const bool sampler_used = ground_drawn || effect_drawn && current->particles;
+    if (effect_drawn) device->SetRenderTarget(1, nullptr);
+    if (sampler_used) {
+        device->SetTexture(DEPTH_SAMPLER, game_texture);
+        release(game_texture);
+        for (int i = 0; i < ARRAYSIZE(DEPTH_STATES); i++) device->SetSamplerState(DEPTH_SAMPLER, DEPTH_STATES[i], game_sampler[i]);
+        if (effect_drawn) device->SetRenderState(D3DRS_ALPHATESTENABLE, game_alpha_test);
     }
+    ground_drawn = effect_drawn = false;
     device->SetPixelShader(current->shader ? current->shader : game_shader);
     if (fog_darkened) device->SetRenderState(D3DRS_FOGCOLOR, game_fog_color);
     fog_darkened = false;
@@ -737,6 +786,7 @@ void FullRange::copy_to_screen() {
 
 FullRange::~FullRange() {
     release_all();
+    release(noise);
     for (auto& shader : uncut_shaders) release_uncut(shader.second);
     for (auto& shader : position_shaders) {
         shader.first->Release();

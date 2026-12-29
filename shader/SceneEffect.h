@@ -34,7 +34,7 @@ public:
 
 private:
     struct Target { IDirect3DTexture9* texture = nullptr; IDirect3DSurface9* surface = nullptr; UINT width = 0, height = 0; };
-    enum Pass { PASS_TONE, PASS_BRIGHT, PASS_DOWNSAMPLE, PASS_BLUR, PASS_OCCLUSION, PASS_SHAFTS, PASS_HALF_SIZE_BLUR, PASS_AVERAGE, PASS_SHAFT_CELLS, PASS_COMPOSITE, PASS_SMOOTH, PASS_COUNT };
+    enum Pass { PASS_TONE, PASS_BRIGHT, PASS_DOWNSAMPLE, PASS_BLUR, PASS_OCCLUSION, PASS_SHAFTS, PASS_HALF_SIZE_BLUR, PASS_AVERAGE, PASS_SHAFT_CELLS, PASS_CLOUD_CELLS, PASS_COMPOSITE, PASS_SMOOTH, PASS_COUNT };
 
     bool create_targets(const D3DSURFACE_DESC& screen);
     bool create_target(Target& target, UINT width, UINT height, D3DFORMAT format);
@@ -51,7 +51,7 @@ private:
     IDirect3DVertexShader9* vertex_shader = nullptr;
     IDirect3DPixelShader9* pixel_shaders[PASS_COUNT] = {};
     IDirect3DVertexDeclaration9* vertex_format = nullptr;
-    Target scene, graded, near_bloom, near_temp, wide_bloom, wide_temp, occlusion, half_size, half_temp, average, shaft_cells;
+    Target scene, graded, near_bloom, near_temp, wide_bloom, wide_temp, occlusion, half_size, half_temp, average, shaft_cells, cloud_cells;
     Target depth_buffer;                          // not in the other ones: lives as long as the device settings
     float projection[4] = {}, center[2] = {};     // x scale, y scale, depth = [2] + [3] / distance; screen center
     float fog[8] = { 0, 1 };                      // visible part = [0] * distance + [1]; [4..6] color

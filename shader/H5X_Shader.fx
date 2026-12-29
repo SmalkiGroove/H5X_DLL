@@ -33,6 +33,14 @@
 #define SHAFT_SPOTS       0.35                       // light added on the ground where they land
 #define SHAFT_TINT        float3(1.00, 0.90, 0.70)   // on top of the color of the sun
 
+// Shadows of clouds drifting slowly over the surface of the maps, all in one direction. Not underground, in battle nor in
+// the towns
+#define CLOUDS            0.28                       // how dark, 0 = none
+#define CLOUD_SIZE        13.0                       // in the world (a map tile is 2)
+#define CLOUD_SPEED       0.80                       // each second
+#define CLOUD_TINT        float3(1.00, 0.94, 0.80)   // light they take away: the warm one of the sun, the shade is cooler
+#define CLOUD_GAPS        0.04                       // light added between them
+
 // The look of each place, on top of the settings above: { mid and light tones, how much of the golden tints it keeps },
 // { shadows, saturation }, { color of the distant haze, amount }, { exposure, contrast to add, glow, light shafts }.
 // Where several terrains are visible, their looks are mixed
@@ -245,16 +253,15 @@ float4 GroundSize : register(c21);      // of a texel, of the texture in texels
 
 float ground_height(float3 color) { return dot(color, float3(0.35, 0.50, 0.15)); }
 
-// Between 0 and 1, 0.5 on average
+sampler2D Noise : register(s3);         // 256 x 256 random values, repeated
+
+// Between 0 and 1, 0.5 on average. The filter of the texture mixes the values of the four corners of a cell: when each cell
+// computes them, the roundings make neighbors disagree and the edges of the cells show, as squares on the ground
 float smooth_noise(float2 at)
 {
     float2 cell = floor(at), inside = at - cell;
     inside *= inside * (3.0 - 2.0 * inside);
-    // a random number for each corner: far digits of a sine, or of a curve close to it
-    float4 wave = frac((dot(cell, float2(12.9898, 78.233)) + float4(0, 12.9898, 78.233, 91.2228)) * 0.1591549) * 2.0 - 1.0;
-    float4 corners = frac(wave * (1.0 - abs(wave)) * 175034.2);
-    float2 sides = lerp(corners.xz, corners.yw, inside.x);
-    return lerp(sides.x, sides.y, inside.y);
+    return tex2D(Noise, (cell + 0.5 + inside) / 256.0).r;
 }
 
 // The color of the texture of a layer
@@ -669,12 +676,15 @@ float4 Fog : register(c4);          // visible part = x * distance + y
 float4 FogColor : register(c5);
 sampler2D Average : register(s5);       // one pixel: brightness of the scene
 sampler2D ShaftCells : register(s6);    // place, 1 / width and strength of each light shaft
+sampler2D Drawn : register(s7);         // the scene as drawn, before its tones: alpha above 1 on what makes its own light, 1 without it
+sampler2D CloudCells : register(s8);    // random values of the clouds
 float4 CameraPosition : register(c6);   // in the world, z up; w: distance of the ground at the screen center, 0 without
 float4 CameraRight : register(c7);      // w: height of the ground
 float4 CameraUp : register(c8);         // w: time, seconds
 float4 CameraForward : register(c9);    // w: 1 in a town
 float4 Sunlight : register(c10);        // direction of the light shafts; w: 1 when there are some
 float4 SunColor : register(c11);        // brightest channel at 1; w: strength of the sun, 1 in daylight
+float4 Clouds : register(c12);         // xy: where the sunlight goes sideways for each unit down; w: 1 where clouds cast shadows
 float4 PlaceParts[5] : register(c0);    // vertex shader: part of each line of LOOKS
 
 // The look of the place shown, the same for all the pixels
@@ -800,7 +810,7 @@ float4 TonePS(float2 uv : TEXCOORD0) : COLOR
         float hot = smoothstep(0.70, 1.20, min(drawn.r, min(drawn.g, drawn.b))) * saturate((hue.r - hue.b) * 5.0) * saturate(strength * 3.0);
         color = lerp(color, max(color, float3(1.0, 0.98, 0.93)), hot);
     }
-    return float4(color, saturate(drawn.a - 1.0));         // what makes its own light
+    return float4(color, 1);
 }
 
 // 4 bilinear reads cover the 4x4 pixels of each target pixel: small highlights don't flicker
@@ -992,6 +1002,42 @@ float2 half_size_at(float2 uv, float away)
     return sum / weights;
 }
 
+// ---------------------------------------------------------------- clouds
+
+// The time starts again each hour: the pattern repeats every 64 squares, and moves by a multiple of that in an hour
+#define CLOUD_PERIOD 64.0
+
+// A random value for each corner of the squares, drawn once per frame and read by the four squares around it: when each
+// one computes it, the roundings make them disagree and the edges of the squares show
+float4 CloudCellsPS(float2 uv : TEXCOORD0) : COLOR
+{
+    return frac(sin(dot(floor(uv * CLOUD_PERIOD), float2(12.9898, 78.233))) * 43758.5453);
+}
+
+float cloud_corner(float2 square)
+{
+    return tex2Dlod(CloudCells, float4(frac((square + 0.5) / CLOUD_PERIOD), 0, 0)).r;
+}
+
+float cloud_layer(float2 p)
+{
+    float2 square = floor(p), part = p - square;
+    part = part * part * part * (part * (part * 6.0 - 15.0) + 10.0);
+    return lerp(lerp(cloud_corner(square), cloud_corner(square + float2(1, 0)), part.x),
+                lerp(cloud_corner(square + float2(0, 1)), cloud_corner(square + 1.0), part.x), part.y);
+}
+
+// 1 in the middle of the shadow of a cloud. The wind blows along x of the pattern, turned from the axes of the map
+float cloud_at(float3 place)
+{
+    float2 p = place.xy + Clouds.xy * (place.z - CameraRight.w);        // where this sunlight would reach the ground
+    p = float2(p.x * 0.87 + p.y * 0.49, p.y * 0.87 - p.x * 0.49) / CLOUD_SIZE;
+    float moved = CameraUp.w * max(round(CLOUD_SPEED * 3600.0 / (CLOUD_SIZE * CLOUD_PERIOD)), 1.0) * CLOUD_PERIOD / 3600.0;
+    // the small shapes go a little faster than the large ones: the clouds change slowly
+    float shape = cloud_layer(p - float2(moved, 0)) * 0.70 + cloud_layer(p * 2.0 + 17.0 - float2(moved * 3.0, 0)) * 0.30;
+    return smoothstep(0.42, 0.72, shape);
+}
+
 // ---------------------------------------------------------------- final image
 
 // Raises the local contrast of the brightness, within the range of the neighbor pixels: no halos
@@ -1064,9 +1110,14 @@ float4 CompositePS(float2 uv : TEXCOORD0, Look look) : COLOR
         float2 half_size = half_size_at(uv, away);
         float light = lerp(1.0, half_size.x, AO_STRENGTH * (1.0 - haze));       // no shadow in the fog
         // lava and fire make their own light: known when drawn, or bright and nearly without blue, which no lit ground is
-        float glowing = tex2Dlod(Source, float4(uv, 0, 0)).a;
+        float glowing = saturate(tex2Dlod(Drawn, float4(uv, 0, 0)).a - 1.0);
         glowing = max(glowing, smoothstep(0.35, 0.65, color.r) * smoothstep(0.62, 0.80, 1.0 - color.b / max(color.r, 0.001)));
         color *= lerp(AO_COLOR, 1.0, lerp(light, 1.0, glowing));
+        if (Clouds.w > 0 && CLOUDS > 0)
+        {
+            float cloud = cloud_at(CameraPosition.xyz + ray_at(uv) * away);
+            color *= lerp(1.0, 1.0 + CLOUD_GAPS - cloud * (CLOUDS + CLOUD_GAPS) * CLOUD_TINT, Clouds.w * (1.0 - glowing));
+        }
         haze = tex2Dlod(DepthBuffer, float4(uv, 0, 0)).r >= SKY ? 0.0 : sqrt(haze) * HAZE;
         color = lerp(color, FogColor.rgb * HAZE_TINT, haze);
 

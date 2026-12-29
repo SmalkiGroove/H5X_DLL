@@ -65,7 +65,10 @@ private:
         bool has_normal = false;
     };
     const Positioned& with_position(IDirect3DVertexShader9* shader);
+    bool begin_own_draw();
+    bool keep_mark();
     bool begin_ground();
+    bool create_noise();
     bool begin_model();
     bool begin_soft_shadow();
     bool begin_effect();
@@ -91,6 +94,9 @@ private:
     IDirect3DSurface9* surface = nullptr;       // of the texture
     IDirect3DTexture9* light = nullptr;         // of the effects
     IDirect3DSurface9* light_surface = nullptr;
+    IDirect3DTexture9* noise = nullptr;         // random values, for the ground
+    DWORD game_color_write = 0;                 // of the game during a draw that must not write the alpha, else 0
+    bool ground_drawn = false;                  // the draw replaced is the ground
     bool effects_drawn = false, light_failed = false, effect_drawn = false;      // in this scene, never possible, the draw replaced
     IDirect3DBaseTexture9* game_texture = nullptr;              // of the game during a replaced draw, on DEPTH_SAMPLER
     DWORD game_sampler[5] = {}, game_alpha_test = 0;

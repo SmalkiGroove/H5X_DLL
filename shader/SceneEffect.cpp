@@ -95,7 +95,7 @@ ID3DBlob* compile_shader(const std::string& source, const char* entry, const cha
 
 // Compiles everything first: a shader file with an error leaves the current shaders in place
 bool SceneEffect::load_shaders() {
-    static const char* const entries[PASS_COUNT] = { "TonePS", "BrightPS", "DownsamplePS", "BlurPS", "OcclusionPS", "ShaftsPS", "HalfSizeBlurPS", "AveragePS", "ShaftCellsPS", "CompositePS", "SmoothPS" };
+    static const char* const entries[PASS_COUNT] = { "TonePS", "BrightPS", "DownsamplePS", "BlurPS", "OcclusionPS", "ShaftsPS", "HalfSizeBlurPS", "AveragePS", "ShaftCellsPS", "CloudCellsPS", "CompositePS", "SmoothPS" };
     auto load = [this](const std::string& source) {
         IDirect3DVertexShader9* new_vertex = nullptr;
         IDirect3DPixelShader9* new_pixel[PASS_COUNT] = {};
@@ -166,7 +166,7 @@ bool SceneEffect::create_targets(const D3DSURFACE_DESC& screen) {
     UINT w2 = part(screen.Width, 2), h2 = part(screen.Height, 2);
     ok = ok && create_target(occlusion, w2, h2, D3DFMT_G16R16F) && create_target(half_size, w2, h2, D3DFMT_A16B16G16R16F)
             && create_target(half_temp, w2, h2, D3DFMT_A16B16G16R16F) && create_target(average, 1, 1, D3DFMT_G16R16F)
-            && create_target(shaft_cells, 128, 64, D3DFMT_A32B32G32R32F);
+            && create_target(shaft_cells, 128, 64, D3DFMT_A32B32G32R32F) && create_target(cloud_cells, 64, 64, D3DFMT_G16R16F);
     static const D3DVERTEXELEMENT9 elements[] = {
         { 0, 0, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
         { 0, 16, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 },
@@ -182,7 +182,7 @@ bool SceneEffect::create_targets(const D3DSURFACE_DESC& screen) {
 }
 
 void SceneEffect::release_targets() {
-    for (Target* target : { &scene, &graded, &near_bloom, &near_temp, &wide_bloom, &wide_temp, &occlusion, &half_size, &half_temp, &average, &shaft_cells }) {
+    for (Target* target : { &scene, &graded, &near_bloom, &near_temp, &wide_bloom, &wide_temp, &occlusion, &half_size, &half_temp, &average, &shaft_cells, &cloud_cells }) {
         release(target->surface);
         release(target->texture);
     }
@@ -277,10 +277,10 @@ void SceneEffect::set_states() {
         { D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE },
     };
     for (auto& state : states) device->SetRenderState((D3DRENDERSTATETYPE)state[0], state[1]);
-    for (DWORD sampler = 0; sampler < 7; sampler++) {
+    for (DWORD sampler = 0; sampler < 9; sampler++) {
         device->SetSamplerState(sampler, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
         device->SetSamplerState(sampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
-        D3DTEXTUREFILTERTYPE filter = sampler < 3 ? D3DTEXF_LINEAR : D3DTEXF_POINT;     // 3 to 6: depth, half size, average, shafts
+        D3DTEXTUREFILTERTYPE filter = sampler < 3 ? D3DTEXF_LINEAR : D3DTEXF_POINT;     // 3 to 8: depth, half size, average, shafts, scene as drawn, clouds
         device->SetSamplerState(sampler, D3DSAMP_MINFILTER, filter);
         device->SetSamplerState(sampler, D3DSAMP_MAGFILTER, filter);
         device->SetSamplerState(sampler, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
@@ -332,13 +332,15 @@ void SceneEffect::set_place(bool use_depth) {
     const float shaft_x = side_x * across - side_y * along, shaft_y = side_y * across + side_x * along;
 
     const float *position = camera.position, *right = camera.right, *up = camera.up, *forward = camera.forward;
-    float constants[6][4] = {
+    const float down = max(-place.sunlight[2], 0.4f);           // the shadows of the clouds fall along the true sun
+    float constants[7][4] = {
         { position[0], position[1], position[2], away },
         { right[0], right[1], right[2], GROUND_HEIGHT },
         { up[0], up[1], up[2], (GetTickCount() % 3600000) / 1000.0f },
         { forward[0], forward[1], forward[2], place.is_town ? 1.0f : 0.0f },
         { shaft_x, shaft_y, -1.0f, sun ? 1.0f : 0.0f },
         { place.sun_color[0] / brightest, place.sun_color[1] / brightest, place.sun_color[2] / brightest, min(brightest * 2.0f, 1.0f) },
+        { place.sunlight[0] / down, place.sunlight[1] / down, 0, use_depth && place.has_sun ? place.clouds : 0.0f },
     };
     device->SetPixelShaderConstantF(6, constants[0], ARRAYSIZE(constants));
 }
@@ -362,7 +364,7 @@ bool SceneEffect::apply(IDirect3DTexture9* image, IDirect3DTexture9* effects) {
                 device->GetDepthStencilSurface(&depth);
                 device->SetDepthStencilSurface(nullptr);
                 set_states();
-                for (DWORD sampler = 1; sampler < 7; sampler++) device->SetTexture(sampler, nullptr);
+                for (DWORD sampler = 1; sampler < 9; sampler++) device->SetTexture(sampler, nullptr);
 
                 // the depth buffer still holds the scene, when the game drew it with the one we gave
                 bool use_depth = has_camera && depth_buffer.surface && depth == depth_buffer.surface;
@@ -381,6 +383,8 @@ bool SceneEffect::apply(IDirect3DTexture9* image, IDirect3DTexture9* effects) {
                     draw(PASS_SHAFT_CELLS, shaft_cells, scene);
                     device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x7);
                     device->SetTexture(6, shaft_cells.texture);
+                    draw(PASS_CLOUD_CELLS, cloud_cells, scene);
+                    device->SetTexture(8, cloud_cells.texture);
                     draw(PASS_SHAFTS, half_size, scene);
                     device->SetTexture(4, half_size.texture);
                     draw(PASS_HALF_SIZE_BLUR, half_temp, half_size, 1, 0);
@@ -423,6 +427,7 @@ bool SceneEffect::apply(IDirect3DTexture9* image, IDirect3DTexture9* effects) {
                 device->SetTexture(2, wide_bloom.texture);
                 draw(PASS_AVERAGE, average, wide_bloom);
                 device->SetTexture(5, average.texture);
+                device->SetTexture(7, image);                   // its alpha: the screen has none
                 draw(PASS_COMPOSITE, graded, scene);
                 draw(PASS_SMOOTH, screen_target, graded);
 
