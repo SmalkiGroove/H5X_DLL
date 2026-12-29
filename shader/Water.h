@@ -7,6 +7,7 @@ class SceneEffect;
 // Replaces the water of the maps, battlefields and towns. The game draws it after the ground, as a transparent picture that
 // moves (with small reflections on some maps). Here the shader of H5X_Shader.fx (WATER_SHADER) sees what is under the
 // surface and how deep: color by depth, waves that bend what is seen through them, foam along the shores.
+// Same for the lava: dark crust that drifts, broken by glowing cracks.
 // Needs the readable depth buffer (SceneEffect) and the floating point image of the scene (FullRange).
 class Water {
 public:
@@ -21,8 +22,10 @@ public:
 
 private:
     enum Kind { NOT_WATER, PLAIN, REFLECTING };
+    enum Liquid { WATER, LAVA, LIQUID_COUNT, OTHER };
     Kind kind_of(IDirect3DVertexShader9* shader);
-    bool load();
+    Liquid liquid_drawn();
+    void load();
     bool create_waves();
 
     static const DWORD SAMPLERS = 5;
@@ -30,7 +33,7 @@ private:
     const SceneEffect& effect;
     std::map<IDirect3DVertexShader9*, Kind> kinds;              // by shader of the game (referenced)
     IDirect3DVertexShader9* vertex_shader = nullptr;
-    IDirect3DPixelShader9* pixel_shader = nullptr;
+    IDirect3DPixelShader9* pixel_shaders[LIQUID_COUNT] = {};
     IDirect3DTexture9* waves = nullptr;
     IDirect3DTexture9* below = nullptr;         // copy of the scene without the water
     IDirect3DSurface9* below_surface = nullptr;

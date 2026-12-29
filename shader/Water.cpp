@@ -112,35 +112,60 @@ bool Water::create_waves() {
     return true;
 }
 
-// The game draws lava and bogs as plain water, with their own compressed pictures. The one of the water is not compressed
-static bool is_water_picture(IDirect3DDevice9* device) {
-    IDirect3DBaseTexture9* picture = nullptr;
-    device->GetTexture(0, &picture);
-    D3DSURFACE_DESC desc = {};
-    if (picture && picture->GetType() == D3DRTYPE_TEXTURE) ((IDirect3DTexture9*)picture)->GetLevelDesc(0, &desc);
-    release(picture);
-    return desc.Format == D3DFMT_A8R8G8B8;
+// {6C1F7A52-0B4E-4D0B-9E57-3A1D5C8E2F10}
+static const GUID LIQUID = { 0x6c1f7a52, 0x0b4e, 0x4d0b, { 0x9e, 0x57, 0x3a, 0x1d, 0x5c, 0x8e, 0x2f, 0x10 } };
+
+// The game draws lava and bogs as plain water, with their own pictures: not compressed for the water, compressed (DXT3) for
+// the two others, where the lava is the red one
+Water::Liquid Water::liquid_drawn() {
+    IDirect3DBaseTexture9* base = nullptr;
+    device->GetTexture(0, &base);
+    Liquid liquid = OTHER;
+    DWORD size = sizeof liquid;
+    if (base && base->GetType() == D3DRTYPE_TEXTURE && FAILED(base->GetPrivateData(LIQUID, &liquid, &size))) {
+        IDirect3DTexture9* picture = (IDirect3DTexture9*)base;
+        const DWORD level = picture->GetLevelCount() - 1;       // the smallest
+        D3DSURFACE_DESC desc = {};
+        D3DLOCKED_RECT data;
+        picture->GetLevelDesc(level, &desc);
+        liquid = OTHER;
+        if (desc.Format == D3DFMT_A8R8G8B8) liquid = WATER;
+        else if (desc.Format == D3DFMT_DXT3 && desc.Pool != D3DPOOL_DEFAULT && SUCCEEDED(picture->LockRect(level, &data, nullptr, D3DLOCK_READONLY))) {
+            int red = 0, green = 0;
+            for (UINT y = 0; y < (desc.Height + 3) / 4; y++)
+                for (UINT x = 0; x < (desc.Width + 3) / 4; x++) {
+                    const WORD* colors = (const WORD*)((const BYTE*)data.pBits + y * data.Pitch + x * 16 + 8);
+                    for (int i = 0; i < 2; i++) red += (colors[i] >> 11) * 2, green += colors[i] >> 5 & 63;
+                }
+            picture->UnlockRect(level);
+            if (red > green * 2) liquid = LAVA;
+        }
+        base->SetPrivateData(LIQUID, &liquid, sizeof liquid, 0);
+    }
+    release(base);
+    return liquid;
 }
 
-bool Water::load() {
-    if (version == shader_version()) return pixel_shader && vertex_shader;
+void Water::load() {
+    if (version == shader_version()) return;
     version = shader_version();
     release(vertex_shader);
-    release(pixel_shader);
-    if (shader_setting("WATER") <= 0) return false;
+    for (auto& shader : pixel_shaders) release(shader);
     const std::string source = "#define WATER_SHADER\n" + shader_source();
     if (ID3DBlob* code = compile_shader(source, "WaterVS", "vs_2_0")) {
         device->CreateVertexShader((const DWORD*)code->GetBufferPointer(), &vertex_shader);
         code->Release();
     }
-    if (ID3DBlob* code = compile_shader(source, "WaterPS", "ps_2_a")) {
-        device->CreatePixelShader((const DWORD*)code->GetBufferPointer(), &pixel_shader);
-        code->Release();
+    const bool possible = vertex_shader && create_waves();
+    static const struct { const char *setting, *shader, *name; } LIQUIDS[LIQUID_COUNT] = { { "WATER", "WaterPS", "water" }, { "LAVA", "LavaPS", "lava" } };
+    for (int i = 0; i < LIQUID_COUNT; i++) {
+        if (possible && shader_setting(LIQUIDS[i].setting) > 0)
+            if (ID3DBlob* code = compile_shader(source, LIQUIDS[i].shader, "ps_2_a")) {
+                device->CreatePixelShader((const DWORD*)code->GetBufferPointer(), &pixel_shaders[i]);
+                code->Release();
+            }
+        shader_log("%s: %s", LIQUIDS[i].name, pixel_shaders[i] ? "ready" : "drawn as in the game");
     }
-    const bool ready = vertex_shader && pixel_shader && create_waves();
-    shader_log("water: %s", ready ? "ready" : "drawn as in the game");
-    if (!ready) release(pixel_shader);
-    return ready;
 }
 
 bool Water::begin_draw(IDirect3DSurface9* scene, UINT scene_width, UINT scene_height) {
@@ -148,7 +173,13 @@ bool Water::begin_draw(IDirect3DSurface9* scene, UINT scene_width, UINT scene_he
     device->GetVertexShader(&game_vertex);
     const Kind kind = game_vertex ? kind_of(game_vertex) : NOT_WATER;
     const SceneEffect::Depth depth = effect.depth();
-    bool ours = kind != NOT_WATER && depth.texture && (kind == REFLECTING || is_water_picture(device)) && load();
+    bool ours = kind != NOT_WATER && depth.texture;
+    Liquid liquid = OTHER;
+    if (ours) {
+        load();
+        liquid = kind == REFLECTING ? WATER : liquid_drawn();
+        ours = liquid != OTHER && pixel_shaders[liquid];
+    }
     if (ours) {                                 // not in the image of the reflections, and with the depth buffer we can read
         IDirect3DSurface9 *target = nullptr, *used = nullptr;
         DWORD writes = TRUE;
@@ -159,7 +190,7 @@ bool Water::begin_draw(IDirect3DSurface9* scene, UINT scene_width, UINT scene_he
         release(target);
         release(used);
     }
-    if (ours && !copied) {
+    if (ours && liquid == WATER && !copied) {
         if (!below || width != scene_width || height != scene_height) {
             release(below_surface);
             release(below);
@@ -174,13 +205,13 @@ bool Water::begin_draw(IDirect3DSurface9* scene, UINT scene_width, UINT scene_he
             shader_log("water: could not copy the scene");
         }
     }
-    if (!ours || !copied) {
+    if (!ours || (liquid == WATER && !copied)) {
         release(game_vertex);
         return false;
     }
 
     device->GetPixelShader(&game_pixel);
-    IDirect3DBaseTexture9* textures[SAMPLERS] = { waves, nullptr, below, depth.texture, nullptr };
+    IDirect3DBaseTexture9* textures[SAMPLERS] = { waves, nullptr, liquid == WATER ? below : nullptr, depth.texture, nullptr };
     for (DWORD i = 0; i < SAMPLERS; i++) {
         device->GetTexture(i, &game_textures[i]);
         for (int state = 0; state < ARRAYSIZE(SAMPLER_STATES); state++) device->GetSamplerState(i, SAMPLER_STATES[state], &game_samplers[i][state]);
@@ -198,7 +229,7 @@ bool Water::begin_draw(IDirect3DSurface9* scene, UINT scene_width, UINT scene_he
     const GameScene& place = shown_game_scene();
     float constants[6][4] = {
         { depth.projection[2], depth.projection[3], (GetTickCount() % 3600000) / 1000.0f, kind == REFLECTING && game_textures[2] ? 1.0f : 0.0f },
-        { 1.0f / width, 1.0f / height, place.is_town ? 1.0f : 0.0f, 0 },
+        { 1.0f / scene_width, 1.0f / scene_height, place.is_town ? 1.0f : 0.0f, 0 },
         {}, {}, {},
         { depth.forward[0], depth.forward[1], depth.forward[2], 0 },
     };
@@ -212,7 +243,7 @@ bool Water::begin_draw(IDirect3DSurface9* scene, UINT scene_width, UINT scene_he
     device->SetRenderState(D3DRS_FOGENABLE, FALSE);             // in our shader: what is under the water has it already
     device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
     device->SetVertexShader(vertex_shader);
-    device->SetPixelShader(pixel_shader);
+    device->SetPixelShader(pixel_shaders[liquid]);
     return true;
 }
 
@@ -240,6 +271,6 @@ Water::~Water() {
     release_all();
     release(waves);
     release(vertex_shader);
-    release(pixel_shader);
+    for (auto& shader : pixel_shaders) release(shader);
     for (auto& shader : kinds) shader.first->Release();
 }

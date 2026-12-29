@@ -155,6 +155,12 @@ static const float4 LOOKS[18][4] = {
 #define WATER_LINES       0.55                       // light moving on the bottom
 #define WATER_FOAM        0.75                       // along the shores
 
+// Lava of the maps and battlefields: the game draws a moving picture. Not available with the antialiasing of the game
+#define LAVA              1.00                       // 0 = as the game draws it
+#define LAVA_SPEED        1.00                       // of the flow
+#define LAVA_CRUST        0.52                       // part covered by the dark crust: 0 = none, 1 = only thin cracks are left
+#define LAVA_GLOW         1.00                       // light of the cracks
+
 // Read when the game starts only. They replace the settings of the game, 0 = keeps its own
 #define TEXTURE_FILTER    16                         // sharpness of the ground and models seen at an angle: 2, 4, 8 or 16
 #define SHADOW_SIZE       2048                       // detail of the cast shadows: 1024 or 2048 (4096 loses the ones of buildings)
@@ -418,6 +424,55 @@ float4 WaterPS(WaterPoint at) : COLOR
     float fog = 1.0 - at.shaded.w;
     added = lerp(added, WaterFog.rgb * (1.0 - kept.g), fog);
     return float4(color + added * explored, saturate(depth * 7.0));
+}
+
+// Light of molten rock, from dark red to yellow. The game cuts at 1: more red than that turns to yellow, not to white
+float3 molten(float heat)
+{
+    return float3(1.9 * heat * (0.35 + 0.65 * heat), 0.85 * pow(heat, 2.8), 0.12 * pow(heat, 6.0));
+}
+
+float4 LavaPS(WaterPoint at) : COLOR
+{
+    float away = at.on_screen.w, time = WaterDepth.z * LAVA_SPEED;
+    float2 uv = at.on_screen.xy / away * float2(0.5, -0.5) + 0.5 + WaterScreen.xy * 0.5;
+    float3 place = at.place;
+    float depth = max(place.z - bottom_at(uv, place, away).z, 0.0);
+
+    // everything drifts, not at the same speed everywhere
+    float2 p = place.xy - time * float2(0.16, 0.07);
+    float4 large = tex2D(Waves, place.xy / 47.0 - time * float2(0.0016, -0.0011));
+    float2 bent = p + (tex2D(Waves, p / 21.0 + time * 0.0021).xy - 0.5) * 0.9 + (large.xy - 0.5) * 1.2;
+    float4 rough = tex2D(Waves, bent / 3.7);
+
+    // plates of crust: distance to their sides, ragged. Some of the cracks have cooled down
+    float4 grain = tex2D(Waves, bent / 1.35);
+    float4 stone = tex2D(Waves, bent.yx / 0.9 + 0.21);
+    float ragged = (rough.z - 0.5) * 0.14 + (grain.z - 0.5) * 0.10 + (stone.z - 0.5) * 0.06;
+    float2 torn = bent + (rough.xy - 0.5) * 0.35 + (grain.xy - 0.5) * 0.10;
+    float open = smoothstep(LAVA_CRUST - 0.05, LAVA_CRUST + 0.25, large.z + (rough.z - 0.5) * 0.15);     // where the crust is broken
+    float alive = tex2D(Waves, place.xy / 13.0 + time * float2(0.009, 0.012)).z;                          // hotter and cooler, slowly
+    float plate = tex2D(Waves, torn / 19.0).a + ragged;
+    float piece = tex2D(Waves, torn.yx / 7.3 + 0.37).a + ragged;
+    float heat = (1.0 - smoothstep(0.0, lerp(0.16, 0.60, open), plate)) * lerp(smoothstep(0.15, 0.60, alive), 1.0, open);
+    heat = max(heat, (1.0 - smoothstep(0.0, lerp(0.12, 0.50, open), piece)) * lerp(smoothstep(0.45, 0.80, alive) * 0.6, 0.85, open));
+    heat = saturate(heat * (0.70 + 0.35 * alive) + open * 0.25 * rough.z);
+    heat = saturate(heat + (1.0 - saturate(depth / 0.35)) * 0.20);                                        // along the banks
+
+    float4 cast = tex2D(CastShadows, at.shadow.xy);
+    float shadow = cast.a - saturate(at.shadow.z) > 0.004 ? 1.0 : 1.0 - cast.r;
+    float3 light = lerp(at.sunlit.rgb, at.shaded.rgb, shadow) * 4.0;
+
+    // rock: lumps, small cracks, and a dull red near the glowing ones
+    float2 bumps = (rough.xy - 0.5) * 0.5 + (grain.xy - 0.5) * 0.6 + (stone.yx - 0.5) * 0.7;
+    float side = dot(bumps, normalize(WaterSun.xy + 0.001));
+    float3 crust = lerp(float3(0.085, 0.070, 0.066), float3(0.150, 0.115, 0.098), smoothstep(0.3, 0.7, stone.z * 0.5 + rough.z * 0.5));
+    crust *= light * saturate(0.60 + side * 1.1) * smoothstep(-0.10, 0.14, grain.a);
+    crust += float3(0.34, 0.040, 0.005) * pow(1.0 - saturate(min(plate * 1.7, piece * 2.6)), 3.0) * (0.3 + 0.9 * alive) * LAVA_GLOW;
+    float3 color = lerp(crust, 0.0, smoothstep(0.15, 0.55, heat)) + molten(heat) * LAVA_GLOW;
+
+    color = lerp(color, WaterFog.rgb, 1.0 - at.shaded.w);
+    return float4(color * at.sunlit.w, saturate((depth - 0.04 - ragged * 0.8) * 4.0));
 }
 
 #else
