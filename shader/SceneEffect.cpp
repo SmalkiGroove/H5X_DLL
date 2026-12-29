@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <d3dcompiler.h>
 #include <math.h>
+#include <map>
 #include <string>
 #include "SceneEffect.h"
 #include "Log.h"
@@ -51,12 +52,29 @@ static std::string read_builtin_shader() {
     return std::string((const char*)LockResource(LoadResource(module, resource)), SizeofResource(module, resource));
 }
 
-float shader_setting(const char* name) {
-    std::string text = read_shader_file();
+static std::string source_in_use;
+static int source_version;
+const std::string& shader_source() { return source_in_use; }
+int shader_version() { return source_version; }
+
+static float read_setting(const char* name) {
+    std::string text = source_in_use;
+    if (text.empty()) text = read_shader_file();        // before the shaders are loaded
     if (text.empty()) text = read_builtin_shader();
     std::string define = std::string("#define ") + name + " ";
     size_t at = text.find(define);
     return at == std::string::npos ? 0.0f : (float)atof(text.c_str() + at + define.size());
+}
+
+// Asked for at every draw: kept until the shader file changes
+float shader_setting(const char* name) {
+    static std::map<std::string, float> known;
+    static int version = -1;
+    if (version != source_version) known.clear();
+    version = source_version;
+    auto found = known.find(name);
+    if (found == known.end()) found = known.emplace(name, read_setting(name)).first;
+    return found->second;
 }
 
 ID3DBlob* compile_shader(const std::string& source, const char* entry, const char* profile) {
@@ -75,14 +93,9 @@ ID3DBlob* compile_shader(const std::string& source, const char* entry, const cha
     return code;
 }
 
-static std::string source_in_use;
-static int source_version;
-const std::string& shader_source() { return source_in_use; }
-int shader_version() { return source_version; }
-
 // Compiles everything first: a shader file with an error leaves the current shaders in place
 bool SceneEffect::load_shaders() {
-    static const char* const entries[PASS_COUNT] = { "TonePS", "BrightPS", "DownsamplePS", "BlurPS", "OcclusionPS", "OcclusionBlurPS", "ShaftsPS", "CompositePS", "SmoothPS" };
+    static const char* const entries[PASS_COUNT] = { "TonePS", "BrightPS", "DownsamplePS", "BlurPS", "OcclusionPS", "ShaftsPS", "HalfSizeBlurPS", "AveragePS", "ShaftCellsPS", "CompositePS", "SmoothPS" };
     auto load = [this](const std::string& source) {
         IDirect3DVertexShader9* new_vertex = nullptr;
         IDirect3DPixelShader9* new_pixel[PASS_COUNT] = {};
@@ -149,10 +162,11 @@ bool SceneEffect::create_targets(const D3DSURFACE_DESC& screen) {
             && create_target(wide_bloom, w16, h16, format) && create_target(wide_temp, w16, h16, format)) break;
         if (format == D3DFMT_A8R8G8B8) ok = false;
     }
-    // red: light left, green: distance, for the blur to stop at the edges
+    // red: light left, green: distance, for the blur to stop at the edges, blue: light shafts
     UINT w2 = part(screen.Width, 2), h2 = part(screen.Height, 2);
-    ok = ok && create_target(occlusion, w2, h2, D3DFMT_G16R16F) && create_target(occlusion_temp, w2, h2, D3DFMT_G16R16F)
-            && create_target(shafts, w2, h2, D3DFMT_G16R16F);
+    ok = ok && create_target(occlusion, w2, h2, D3DFMT_G16R16F) && create_target(half_size, w2, h2, D3DFMT_A16B16G16R16F)
+            && create_target(half_temp, w2, h2, D3DFMT_A16B16G16R16F) && create_target(average, 1, 1, D3DFMT_G16R16F)
+            && create_target(shaft_cells, 128, 64, D3DFMT_A32B32G32R32F);
     static const D3DVERTEXELEMENT9 elements[] = {
         { 0, 0, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
         { 0, 16, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 },
@@ -168,7 +182,7 @@ bool SceneEffect::create_targets(const D3DSURFACE_DESC& screen) {
 }
 
 void SceneEffect::release_targets() {
-    for (Target* target : { &scene, &graded, &near_bloom, &near_temp, &wide_bloom, &wide_temp, &occlusion, &occlusion_temp, &shafts }) {
+    for (Target* target : { &scene, &graded, &near_bloom, &near_temp, &wide_bloom, &wide_temp, &occlusion, &half_size, &half_temp, &average, &shaft_cells }) {
         release(target->surface);
         release(target->texture);
     }
@@ -263,10 +277,10 @@ void SceneEffect::set_states() {
         { D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE },
     };
     for (auto& state : states) device->SetRenderState((D3DRENDERSTATETYPE)state[0], state[1]);
-    for (DWORD sampler = 0; sampler < 6; sampler++) {
+    for (DWORD sampler = 0; sampler < 7; sampler++) {
         device->SetSamplerState(sampler, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
         device->SetSamplerState(sampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
-        D3DTEXTUREFILTERTYPE filter = sampler < 3 ? D3DTEXF_LINEAR : D3DTEXF_POINT;     // 3 to 5: depth, occlusion, shafts
+        D3DTEXTUREFILTERTYPE filter = sampler < 3 ? D3DTEXF_LINEAR : D3DTEXF_POINT;     // 3 to 6: depth, half size, average, shafts
         device->SetSamplerState(sampler, D3DSAMP_MINFILTER, filter);
         device->SetSamplerState(sampler, D3DSAMP_MAGFILTER, filter);
         device->SetSamplerState(sampler, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
@@ -348,7 +362,7 @@ bool SceneEffect::apply(IDirect3DTexture9* image) {
                 device->GetDepthStencilSurface(&depth);
                 device->SetDepthStencilSurface(nullptr);
                 set_states();
-                for (DWORD sampler = 1; sampler < 6; sampler++) device->SetTexture(sampler, nullptr);
+                for (DWORD sampler = 1; sampler < 7; sampler++) device->SetTexture(sampler, nullptr);
 
                 // the depth buffer still holds the scene, when the game drew it with the one we gave
                 bool use_depth = has_camera && depth_buffer.surface && depth == depth_buffer.surface;
@@ -363,18 +377,16 @@ bool SceneEffect::apply(IDirect3DTexture9* image) {
                     device->SetTexture(3, depth_buffer.texture);
                     draw(PASS_OCCLUSION, occlusion, scene);
                     device->SetTexture(4, occlusion.texture);
-                    draw(PASS_OCCLUSION_BLUR, occlusion_temp, occlusion, 1, 0);
-                    device->SetTexture(4, occlusion_temp.texture);
-                    draw(PASS_OCCLUSION_BLUR, occlusion, occlusion_temp, 0, 1);
-                    // the blur between the pixels at the same distance also serves the light shafts
-                    device->SetTexture(4, nullptr);
-                    draw(PASS_SHAFTS, shafts, scene);
-                    device->SetTexture(4, shafts.texture);
-                    draw(PASS_OCCLUSION_BLUR, occlusion_temp, shafts, 1, 0);
-                    device->SetTexture(4, occlusion_temp.texture);
-                    draw(PASS_OCCLUSION_BLUR, shafts, occlusion_temp, 0, 1);
-                    device->SetTexture(4, occlusion.texture);
-                    device->SetTexture(5, shafts.texture);
+                    device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);        // four values, alpha included
+                    draw(PASS_SHAFT_CELLS, shaft_cells, scene);
+                    device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x7);
+                    device->SetTexture(6, shaft_cells.texture);
+                    draw(PASS_SHAFTS, half_size, scene);
+                    device->SetTexture(4, half_size.texture);
+                    draw(PASS_HALF_SIZE_BLUR, half_temp, half_size, 1, 0);
+                    device->SetTexture(4, half_temp.texture);
+                    draw(PASS_HALF_SIZE_BLUR, half_size, half_temp, 0, 1);
+                    device->SetTexture(4, half_size.texture);
                 }
                 if (image) {
                     Target full_range;
@@ -396,6 +408,8 @@ bool SceneEffect::apply(IDirect3DTexture9* image) {
                 screen_target.height = desc.Height;
                 device->SetTexture(1, near_bloom.texture);
                 device->SetTexture(2, wide_bloom.texture);
+                draw(PASS_AVERAGE, average, wide_bloom);
+                device->SetTexture(5, average.texture);
                 draw(PASS_COMPOSITE, graded, scene);
                 draw(PASS_SMOOTH, screen_target, graded);
 

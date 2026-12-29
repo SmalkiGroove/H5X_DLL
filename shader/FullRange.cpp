@@ -219,13 +219,16 @@ static void soften_shadows(std::string& source) {
 
 // Sets the scale of the image of the shadows, for `soft_shadow`: from the constants of the game's vertex shaders
 void set_shadow_scale(IDirect3DDevice9* device) {
+    static float softness;
+    static int version = -1;
+    if (version != shader_version()) version = shader_version(), softness = shader_setting("SHADOW_SOFT");
     float game[4][4];                           // height, y, x, size and offset
     device->GetVertexShaderConstantF(24, game[0], 4);
     float length[3];
     for (int i = 0; i < 3; i++) length[i] = sqrtf(game[i][0] * game[i][0] + game[i][1] * game[i][1] + game[i][2] * game[i][2]);
     float scale[8] = { length[2] * fabsf(game[3][0]), length[1] * fabsf(game[3][1]), 0, 0, 0.46f, 0.33f, 0.95f, 0.20f };
     if (length[0] > 1e-6f) scale[2] = 1.0f / length[0];
-    scale[3] = scale[2] * 0.045f * shader_setting("SHADOW_SOFT");     // as if the sun was 5 degrees wide (it is 0.5)
+    scale[3] = scale[2] * 0.045f * softness;     // as if the sun was 5 degrees wide (it is 0.5)
     device->SetPixelShaderConstantF(28, scale, 2);
 }
 

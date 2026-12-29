@@ -554,13 +554,14 @@ sampler2D NearBloom : register(s1);
 sampler2D WideBloom : register(s2);
 float4 Sizes : register(c0);        // source pixel size, target size
 sampler2D DepthBuffer : register(s3);
-sampler2D Occlusion : register(s4);     // red: light left, green: distance
+sampler2D HalfSize : register(s4);      // red: light left by the occlusion, green: distance, blue: light shafts in the air
 float4 Direction : register(c1);    // blur step
 float4 Projection : register(c2);   // x scale, y scale, depth = z + w / distance
 float4 View : register(c3);         // screen center, 1 when the depth can be used
 float4 Fog : register(c4);          // visible part = x * distance + y
 float4 FogColor : register(c5);
-sampler2D Shafts : register(s5);        // red: light in the air, green: distance
+sampler2D Average : register(s5);       // one pixel: brightness of the scene
+sampler2D ShaftCells : register(s6);    // place, 1 / width and strength of each light shaft
 float4 CameraPosition : register(c6);   // in the world, z up; w: distance of the ground at the screen center, 0 without
 float4 CameraRight : register(c7);      // w: height of the ground
 float4 CameraUp : register(c8);         // w: time, seconds
@@ -729,32 +730,21 @@ float4 OcclusionPS(float2 uv : TEXCOORD0) : COLOR
     return float4(depth >= SKY ? 1.0 : light, here.z, 0, 1);
 }
 
-float4 OcclusionBlurPS(float2 uv : TEXCOORD0) : COLOR
+// Between the pixels at the same distance: the occlusion and the shafts together
+float4 HalfSizeBlurPS(float2 uv : TEXCOORD0) : COLOR
 {
-    float2 here = tex2D(Occlusion, uv).rg;
-    float sum = here.r, weights = 1.0;
+    float3 here = tex2D(HalfSize, uv).rgb;
+    float2 sum = here.rb;
+    float weights = 1.0;
     for (int i = -4; i <= 4; i++)
     {
-        float2 other = tex2D(Occlusion, uv + Direction.xy * i).rg;
+        float3 other = tex2D(HalfSize, uv + Direction.xy * i).rgb;
         float weight = i == 0 ? 0.0 : exp(-i * i * 0.1) * saturate(1.0 - abs(other.g - here.g) / (here.g * 0.02));
-        sum += other.r * weight;
+        sum += other.rb * weight;
         weights += weight;
     }
-    return float4(sum / weights, here.g, 0, 1);
-}
-
-// The occlusion is computed at half size: takes the ones of the four nearest pixels at the same distance
-float occlusion_at(float2 uv, float away)
-{
-    float sum = 0, weights = 0;
-    for (int i = 0; i < 4; i++)
-    {
-        float2 other = tex2Dlod(Occlusion, float4(uv + Sizes.xy * (float2(i % 2, i / 2) * 2.0 - 1.0), 0, 0)).rg;
-        float weight = 1.0 / (0.002 + abs(other.g - away) / away);
-        sum += other.r * weight;
-        weights += weight;
-    }
-    return sum / weights;
+    sum /= weights;
+    return float4(sum.x, here.g, sum.y, 1);
 }
 
 // ---------------------------------------------------------------- light shafts
@@ -765,29 +755,51 @@ float3 ray_at(float2 uv)
     return CameraForward.xyz + CameraRight.xyz * on_screen.x + CameraUp.xyz * on_screen.y;
 }
 
-// One shaft in some of the squares of a grid on the ground, each with its place, width and slow rhythm
-float shaft_grid(float2 p, float seed)
+// Two grids on the ground, seen along the direction of the shafts: xy and zw
+float4 shaft_grids_at(float3 place)
+{
+    float2 p = (place.xy - Sunlight.xy / Sunlight.z * (place.z - CameraRight.w)) / SHAFT_SPACING;
+    return float4(p, float2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) * 1.7 + 0.37);
+}
+
+#define SHAFT_CELLS 64.0    // squares of each grid kept in ShaftCells, side by side, around what the camera looks at
+
+// One shaft in some of the squares, each with its place, width and slow rhythm. Drawn once per frame, read many times
+float4 ShaftCellsPS(float2 uv : TEXCOORD0) : COLOR
+{
+    float2 at = floor(uv * float2(2.0, 1.0) * SHAFT_CELLS);
+    float second = step(SHAFT_CELLS, at.x);
+    at.x -= second * SHAFT_CELLS;
+    float4 middle = shaft_grids_at(CameraPosition.xyz + CameraForward.xyz * CameraPosition.w);
+    float2 first = floor(lerp(middle.xy, middle.zw, second)) - SHAFT_CELLS / 2.0;
+    float2 square = at + SHAFT_CELLS * ceil((first - at) / SHAFT_CELLS);
+    float4 random = frac(sin(dot(square, float2(12.9898, 78.233)) + (second > 0.5 ? 5.0 : 1.0)) * float4(43758.5453, 22578.1459, 19642.349, 31415.927));
+    float width = lerp(0.10, 0.24, random.z);
+    return float4(0.25 + random.xy * 0.5, 1.0 / width, smoothstep(0.35, 0.85, 0.5 + 0.5 * sin(CameraUp.w * 0.12 + random.w * 6.2831853)));
+}
+
+float shaft_grid(float2 p, float2 table)
 {
     float2 square = floor(p);
-    float4 random = frac(sin(dot(square, float2(12.9898, 78.233)) + seed) * float4(43758.5453, 22578.1459, 19642.349, 31415.927));
-    float width = lerp(0.10, 0.24, random.z);
-    float edge = saturate(1.0 - length(p - square - 0.25 - random.xy * 0.5) / width);
-    return edge * edge * (3.0 - 2.0 * edge) * smoothstep(0.35, 0.85, 0.5 + 0.5 * sin(CameraUp.w * 0.12 + random.w * 6.2831853));
+    float4 shaft = tex2Dlod(ShaftCells, float4(frac((square + 0.5) / SHAFT_CELLS) * float2(0.5, 1.0) + table, 0, 0));
+    float edge = saturate(1.0 - length(p - square - shaft.xy) * shaft.z);
+    return edge * edge * (3.0 - 2.0 * edge) * shaft.w;
 }
 
 // How much sunlight passes at a point: the same all along the direction of the shafts
 float sunlight_at(float3 place)
 {
-    float2 p = (place.xy - Sunlight.xy / Sunlight.z * (place.z - CameraRight.w)) / SHAFT_SPACING;
-    return saturate(shaft_grid(p, 1.0) + shaft_grid(float2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) * 1.7 + 0.37, 5.0) * 0.7);
+    float4 p = shaft_grids_at(place);
+    return saturate(shaft_grid(p.xy, 0.0) + shaft_grid(p.zw, float2(0.5, 0.0)) * 0.7);
 }
 
 #define SHAFT_STEPS 20
 
-// Sunlight crossed between the eye and the ground
+// Sunlight crossed between the eye and the ground, added to the image of the occlusion
 float4 ShaftsPS(float2 uv : TEXCOORD0) : COLOR
 {
-    float away = distance_at(uv);
+    float2 occlusion = tex2Dlod(HalfSize, float4(uv, 0, 0)).rg;
+    float away = occlusion.g;
     float3 ray = ray_at(uv);
     float top = CameraRight.w + SHAFT_HEIGHT;
     // from where the ray enters the lit layer of air to what it reaches
@@ -805,18 +817,20 @@ float4 ShaftsPS(float2 uv : TEXCOORD0) : COLOR
         }
         sum *= (to - from) / SHAFT_STEPS / SHAFT_SPACING * 3.0;
     }
-    return float4(sum, away, 0, 1);
+    return float4(occlusion, sum, 1);
 }
 
-// Half size to full size, without crossing the edges of the models
-float shafts_at(float2 uv, float away)
+// Light left and shafts, half size to full size: the ones of the four nearest pixels at the same distance, without crossing the
+// edges of the models
+float2 half_size_at(float2 uv, float away)
 {
-    float sum = 0, weights = 0;
+    float2 sum = 0;
+    float weights = 0;
     for (int i = 0; i < 4; i++)
     {
-        float2 other = tex2Dlod(Shafts, float4(uv + Sizes.xy * (float2(i % 2, i / 2) * 2.0 - 1.0), 0, 0)).rg;
+        float3 other = tex2Dlod(HalfSize, float4(uv + Sizes.xy * (float2(i % 2, i / 2) * 2.0 - 1.0), 0, 0)).rgb;
         float weight = 1.0 / (0.002 + abs(other.g - away) / away);
-        sum += other.r * weight;
+        sum += other.rb * weight;
         weights += weight;
     }
     return sum / weights;
@@ -842,8 +856,8 @@ float3 sharpened(float2 uv)
     return saturate(center + clamp(target, lowest - margin, highest + margin) - level);
 }
 
-// 0 in a normal scene, 1 in a bright one: average of 16 points of the wide glow, the same for the whole screen
-float scene_brightness()
+// 0 in a normal scene, 1 in a bright one: average of 16 points of the wide glow. Drawn in one pixel, the same for the whole screen
+float4 AveragePS() : COLOR
 {
     float sum = 0;
     for (int y = 0; y < 4; y++)
@@ -891,7 +905,8 @@ float4 CompositePS(float2 uv : TEXCOORD0, Look look) : COLOR
     {
         float away = distance_at(uv);
         haze = fog_at(away);
-        float light = lerp(1.0, occlusion_at(uv, away), AO_STRENGTH * (1.0 - haze));       // no shadow in the fog
+        float2 half_size = half_size_at(uv, away);
+        float light = lerp(1.0, half_size.x, AO_STRENGTH * (1.0 - haze));       // no shadow in the fog
         color *= lerp(AO_COLOR, 1.0, light);
         haze = tex2Dlod(DepthBuffer, float4(uv, 0, 0)).r >= SKY ? 0.0 : sqrt(haze) * HAZE;
         color = lerp(color, FogColor.rgb * HAZE_TINT, haze);
@@ -899,12 +914,12 @@ float4 CompositePS(float2 uv : TEXCOORD0, Look look) : COLOR
         if (Sunlight.w > 0)
         {
             float amount = look.tone.w * SHAFTS * SunColor.w * light;
-            shafts = shafts_at(uv, away) * amount * explored;
+            shafts = half_size.y * amount * explored;
             color *= 1.0 + sunlight_at(CameraPosition.xyz + ray_at(uv) * away) * amount * SHAFT_SPOTS * (1.0 - 0.8 * saturate(dot(color, LUMA)));
         }
         if (CameraPosition.w > 0) distant = saturate((away / CameraPosition.w - 0.85) * 0.8) * explored;
     }
-    float bright = scene_brightness();
+    float bright = tex2Dlod(Average, float4(0.5, 0.5, 0, 0)).r;
     color = lerp(color, graded(color, bright, look), STRENGTH);
     color = lerp(color, look.haze.rgb, distant * look.haze.w);
     color = 1.0 - (1.0 - saturate(color)) * (1.0 - saturate(shafts * SunColor.rgb * SHAFT_TINT));
