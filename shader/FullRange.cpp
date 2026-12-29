@@ -157,6 +157,23 @@ std::string translate_shader(const DWORD* code, bool keep_cut) {
          + "    return float4(max(r0.xyz, 0.0), saturate(r0.w));\n}\n";
 }
 
+// The shader of all the particles: their picture multiplied by their color, then by the fog and the unexplored part
+static bool draws_particles(const DWORD* code) {
+    static const DWORD expected[] = { D3DSIO_TEX, D3DSIO_MUL, D3DSIO_MUL, D3DSIO_MUL };
+    if (code[0] != D3DPS_VERSION(1, 1)) return false;
+    size_t count = 0;
+    DWORD last = 0;
+    for (const DWORD* at = code + 1; *at != D3DSIO_END; ) {
+        const DWORD opcode = *at & D3DSI_OPCODE_MASK, comment = (*at & D3DSI_COMMENTSIZE_MASK) >> D3DSI_COMMENTSIZE_SHIFT;
+        at++;
+        if (opcode == D3DSIO_COMMENT) { at += comment; continue; }
+        if (opcode == D3DSIO_NOP) continue;
+        if (count >= ARRAYSIZE(expected) || opcode != expected[count++]) return false;
+        for (; *at & 0x80000000 && *at != D3DSIO_END; at++) last = *at;
+    }
+    return count == ARRAYSIZE(expected) && source_value(last) == "v1.wwww";
+}
+
 void FullRange::on_create_shader(const DWORD* code, IDirect3DPixelShader9* shader) {
     // the address may be the one of a shader the game has freed
     auto known = uncut_shaders.find(shader);
@@ -165,6 +182,7 @@ void FullRange::on_create_shader(const DWORD* code, IDirect3DPixelShader9* shade
         release_uncut(known->second);
         uncut_shaders.erase(known);
     }
+    if (draws_particles(code)) uncut_shaders[shader].particles = true;
     const std::string source = translate_shader(code, false);
     if (source.empty()) return;
     IDirect3DPixelShader9* other = nullptr;
@@ -187,7 +205,7 @@ HRESULT FullRange::set_shader(IDirect3DPixelShader9* shader) {
     }
     auto known = uncut_shaders.find(shader);
     current = known != uncut_shaders.end() ? &known->second : nullptr;
-    return device->SetPixelShader(current ? current->shader : shader);
+    return device->SetPixelShader(current && current->shader ? current->shader : shader);
 }
 
 void FullRange::release_uncut(Uncut& uncut) {
@@ -195,6 +213,7 @@ void FullRange::release_uncut(Uncut& uncut) {
     release(uncut.ground);
     release(uncut.model);
     release(uncut.soft);
+    release(uncut.light);
 }
 
 // ---------------------------------------------------------------- terrain and models
@@ -293,12 +312,91 @@ bool FullRange::begin_draw() {
     if (!current) return false;
     if (current->version != shader_version()) {
         current->version = shader_version();
-        current->ground_tried = current->model_tried = current->soft_tried = false;
+        current->ground_tried = current->model_tried = current->soft_tried = current->light_tried = false;
+        release(current->light);
         release(current->ground);
         release(current->model);
         release(current->soft);
     }
-    return begin_ground() || begin_model() || begin_soft_shadow();
+    if (current->particles) return begin_effect();
+    return begin_ground() || begin_model() || begin_effect() || begin_soft_shadow();
+}
+
+static const DWORD DEPTH_SAMPLER = 3;
+static const D3DSAMPLERSTATETYPE DEPTH_STATES[] = { D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV, D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER };
+
+bool FullRange::create_light() {
+    if (light) return true;
+    if (light_failed) return false;
+    D3DCAPS9 caps;
+    device->GetDeviceCaps(&caps);
+    light_failed = caps.NumSimultaneousRTs < 2 || !(caps.PrimitiveMiscCaps & D3DPMISCCAPS_MRTPOSTPIXELSHADERBLENDING)
+        || FAILED(device->CreateTexture(width, height, 1, D3DUSAGE_RENDERTARGET, FORMAT, D3DPOOL_DEFAULT, &light, nullptr))
+        || FAILED(light->GetSurfaceLevel(0, &light_surface));
+    shader_log("effects: %s", light_failed ? "not supported by the graphics card" : "ready");
+    return !light_failed;
+}
+
+// Fire, smoke and spells: the particles, all drawn with the same shader, and the models that only add light
+bool FullRange::begin_effect() {
+    const bool particles = current->particles;
+    DWORD blend = FALSE, from = 0, onto = 0, writes = TRUE;
+    device->GetRenderState(D3DRS_ALPHABLENDENABLE, &blend);
+    device->GetRenderState(D3DRS_SRCBLEND, &from);
+    device->GetRenderState(D3DRS_DESTBLEND, &onto);
+    device->GetRenderState(D3DRS_ZWRITEENABLE, &writes);
+    if (!blend || writes || (particles ? from != D3DBLEND_ONE || onto != D3DBLEND_INVSRCALPHA : onto != D3DBLEND_ONE)) return false;
+
+    if (!current->light_tried) {
+        current->light_tried = true;
+        std::string source = current->source;
+        const std::string head = "float4 main(", tail = ") : COLOR\n{", result = "return float4(max(r0.xyz, 0.0), saturate(r0.w))";
+        const size_t start = source.find(head), at = source.find(result);
+        if (!particles && start != std::string::npos && at != std::string::npos) {
+            source.replace(at, result.size(), "return effect_light(float4(max(r0.xyz, 0.0), saturate(r0.w)))");
+            source.replace(source.find(tail), tail.size(), ")\n{");
+            source.replace(start, head.size(), "Effect main(");
+        }
+        if (shader_setting("EFFECTS") > 0 && (particles || at != std::string::npos))
+            if (ID3DBlob* compiled = compile_shader("#define EFFECT_SHADER\n" + shader_source() + "\n" + (particles ? "" : source), particles ? "ParticlePS" : "main", "ps_2_a")) {
+                device->CreatePixelShader((const DWORD*)compiled->GetBufferPointer(), &current->light);
+                compiled->Release();
+            }
+        shader_log("%s: %s", particles ? "particles" : "shining models", current->light ? "ready" : "drawn as in the game");
+    }
+    const SceneEffect::Depth depth = effect.depth();
+    if (!current->light || !depth.texture) return false;
+
+    IDirect3DSurface9 *target = nullptr, *used = nullptr;
+    device->GetRenderTarget(0, &target);
+    device->GetDepthStencilSurface(&used);
+    const bool in_scene = target == surface && used == depth.surface;
+    release(target);
+    release(used);
+    if (!in_scene || !create_light()) return false;
+    if (particles) {
+        if (!replace_vertex_shader(false)) return false;
+        float constants[6][4];
+        device->GetVertexShaderConstantF(10, constants[0], 4);          // of the camera
+        memcpy(constants[2], constants[3], sizeof constants[2]);        // the depth is not needed
+        const float reading[4] = { depth.projection[2], depth.projection[3], 1.0f / width, 1.0f / height };
+        memcpy(constants[3], reading, sizeof reading);
+        device->SetPixelShaderConstantF(GROUND_CONSTANT, constants[0], 4);
+        device->GetTexture(DEPTH_SAMPLER, &game_texture);
+        device->SetTexture(DEPTH_SAMPLER, depth.texture);
+        static const DWORD values[] = { D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP, D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE };
+        for (int i = 0; i < ARRAYSIZE(DEPTH_STATES); i++) {
+            device->GetSamplerState(DEPTH_SAMPLER, DEPTH_STATES[i], &game_sampler[i]);
+            device->SetSamplerState(DEPTH_SAMPLER, DEPTH_STATES[i], values[i]);
+        }
+        device->GetRenderState(D3DRS_ALPHATESTENABLE, &game_alpha_test);
+        device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);           // would cut what fades
+    }
+    if (!effects_drawn) device->ColorFill(light_surface, nullptr, 0);
+    effects_drawn = effect_drawn = true;
+    device->SetRenderTarget(1, light_surface);
+    device->SetPixelShader(current->light);
+    return true;
 }
 
 // Fading models, roads and other things over the ground
@@ -487,7 +585,11 @@ bool FullRange::begin_model() {
         const std::string result = "return float4(max(r0.xyz, 0.0), saturate(r0.w))";
         const size_t at = source.find(result);
         if (at != std::string::npos && source.find(TEXTURE_READ) != std::string::npos && shader_setting("MODEL") > 0) {
-            source.replace(at, result.size(), "return float4(model(s0, i0.xy, max(r0.xyz, 0.0), i4.xyz, i5.xyz), saturate(r0.w))");
+            // what makes its own light (lava, never in the shadow, evenly lit) has an alpha above 1: no contact shadows on it
+            source.replace(at, result.size(), std::string("return float4(model(s0, i0.xy, max(r0.xyz, 0.0), i4.xyz, i5.xyz), saturate(r0.w)")
+                + (receives_shadows(source) ? "" : " + own_light(v0.rgb, v1.rgb, r0.xyz)") + ")");
+            const std::string read = TEXTURE_READ;
+            source.replace(source.find(read), read.size(), "model_color(s0, i0.xy)");
             soften_shadows(source);
             if (ID3DBlob* compiled = compile_shader("#define MODEL_SHADER\n" + shader_source() + "\n" + source, "main", "ps_2_a")) {
                 device->CreatePixelShader((const DWORD*)compiled->GetBufferPointer(), &current->model);
@@ -528,7 +630,17 @@ void FullRange::end_draw() {
         water.end_draw();
         return;
     }
-    device->SetPixelShader(current->shader);
+    if (effect_drawn) {
+        effect_drawn = false;
+        device->SetRenderTarget(1, nullptr);
+        if (current->particles) {
+            device->SetTexture(DEPTH_SAMPLER, game_texture);
+            release(game_texture);
+            for (int i = 0; i < ARRAYSIZE(DEPTH_STATES); i++) device->SetSamplerState(DEPTH_SAMPLER, DEPTH_STATES[i], game_sampler[i]);
+            device->SetRenderState(D3DRS_ALPHATESTENABLE, game_alpha_test);
+        }
+    }
+    device->SetPixelShader(current->shader ? current->shader : game_shader);
     if (fog_darkened) device->SetRenderState(D3DRS_FOGCOLOR, game_fog_color);
     fog_darkened = false;
     if (game_shadow_filter != D3DTEXF_LINEAR) device->SetSamplerState(1, D3DSAMP_MINFILTER, game_shadow_filter);
@@ -544,6 +656,8 @@ bool FullRange::create() {
     if (texture && desc.Width == width && desc.Height == height) return true;
     release(surface);
     release(texture);
+    release(light_surface);
+    release(light);
     width = desc.Width;
     height = desc.Height;
     IDirect3D9* direct3d = nullptr;
@@ -585,6 +699,7 @@ void FullRange::begin() {
     if (create() && SUCCEEDED(device->StretchRect(screen, nullptr, surface, nullptr, D3DTEXF_NONE))) {
         bind(screen, surface);
         active = true;
+        effects_drawn = false;
         water.begin_scene();
         IDirect3DPixelShader9* shader = nullptr;
         device->GetPixelShader(&shader);
@@ -621,7 +736,9 @@ FullRange::~FullRange() {
 }
 
 void FullRange::release_all() {
-    active = failed = false;
+    active = failed = light_failed = effects_drawn = false;
+    release(light_surface);
+    release(light);
     water.release_all();
     current = nullptr;
     release(game_shader);

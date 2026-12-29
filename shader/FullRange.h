@@ -18,10 +18,13 @@ bool is_lava(IDirect3DTexture9* texture);               // by H5X_Materials.txt
 // where the texture is read by the `ground` function of H5X_Shader.fx. The models (creatures, buildings, trees) get relief
 // and highlights the same way, from its `model` function.
 //
+// Fire, smoke and spells fade where they cut into something, and their light is also drawn in an image of its own: the scene
+// effect lowers it apart, and lights what is around with it (`effect_light` of H5X_Shader.fx).
+//
 // The cast shadows get a soft edge in all these shaders (`soft_shadow` of H5X_Shader.fx).
 class FullRange {
 public:
-    FullRange(IDirect3DDevice9* device, const SceneEffect& effect) : device(device), water(device, effect) {}
+    FullRange(IDirect3DDevice9* device, const SceneEffect& effect) : device(device), effect(effect), water(device, effect) {}
     ~FullRange();
 
     void begin();                               // before the scene
@@ -29,6 +32,7 @@ public:
     // the screen. The caller has to draw it there, or call copy_to_screen
     IDirect3DTexture9* end();
     void copy_to_screen();
+    IDirect3DTexture9* effects() const { return effects_drawn ? light : nullptr; }     // light of the fire and spells of the last scene
     void release_all();                         // video memory resources must be gone before a Reset
 
     // What the game sees and sets
@@ -46,9 +50,11 @@ private:
         IDirect3DPixelShader9* ground = nullptr;                // the same for the terrain, compiled at its first use
         IDirect3DPixelShader9* model = nullptr;                 // the same for the models
         IDirect3DPixelShader9* soft = nullptr;                  // the same for what else receives shadows
+        IDirect3DPixelShader9* light = nullptr;                 // the same for the effects that add their light
         std::string source;                                     // of the first one
+        bool particles = false;                                 // the one of the particles, which has nothing cut: no `shader`
         int version = 0;                                        // of the shader file `ground` and `model` were compiled with
-        bool ground_tried = false, model_tried = false, soft_tried = false;
+        bool ground_tried = false, model_tried = false, soft_tried = false, light_tried = false;
     };
 
     bool create();
@@ -61,6 +67,8 @@ private:
     bool begin_ground();
     bool begin_model();
     bool begin_soft_shadow();
+    bool begin_effect();
+    bool create_light();
     bool replace_vertex_shader(bool needs_normal);
     void set_shadow_reading();
     void darken_fog();
@@ -70,6 +78,7 @@ private:
     void bind(IDirect3DSurface9* from, IDirect3DSurface9* to);
 
     IDirect3DDevice9* device;
+    const SceneEffect& effect;
     Water water;
     bool water_drawn = false;                   // the draw replaced is water
     std::map<IDirect3DPixelShader9*, Uncut> uncut_shaders;      // by shader of the game
@@ -79,6 +88,11 @@ private:
     Uncut* current = nullptr;                   // of the shader set, null without
     IDirect3DTexture9* texture = nullptr;
     IDirect3DSurface9* surface = nullptr;       // of the texture
+    IDirect3DTexture9* light = nullptr;         // of the effects
+    IDirect3DSurface9* light_surface = nullptr;
+    bool effects_drawn = false, light_failed = false, effect_drawn = false;      // in this scene, never possible, the draw replaced
+    IDirect3DBaseTexture9* game_texture = nullptr;              // of the game during a replaced draw, on DEPTH_SAMPLER
+    DWORD game_sampler[5] = {}, game_alpha_test = 0;
     IDirect3DSurface9* screen = nullptr;        // the back buffer, not referenced: only valid when active
     IDirect3DPixelShader9* game_shader = nullptr;   // the one the game set, referenced
     UINT width = 0, height = 0;

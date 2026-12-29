@@ -41,7 +41,7 @@ static const float4 LOOKS[18][4] = {
     // menus and other screens
     { float4(1.00, 1.00, 1.00, 1.00), float4(1.00, 1.00, 1.00, 1.00), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.00, 1.00, 0.0) },
     // terrains: grass
-    { float4(1.00, 1.02, 0.95, 1.00), float4(1.00, 1.00, 1.00, 1.04), float4(0.95, 0.88, 0.70, 0.11), float4(1.00, 0.00, 1.00, 1.0) },
+    { float4(1.00, 1.01, 0.99, 0.35), float4(1.00, 1.00, 1.00, 1.00), float4(0.88, 0.88, 0.82, 0.07), float4(1.00, 0.00, 1.00, 0.0) },
     // dirt
     { float4(1.04, 1.00, 0.95, 1.00), float4(1.02, 0.98, 0.95, 0.94), float4(0.78, 0.68, 0.54, 0.17), float4(1.00, 0.03, 1.00, 0.8) },
     // sand
@@ -99,6 +99,15 @@ static const float4 LOOKS[18][4] = {
 #define BRIGHT_LESS_GLOW  0.70                       // part of the glow removed there, 0 = never softer
 #define BRIGHT_LESS_GOLD  0.65                       // part of the tints removed there
 
+// Fire, smoke and spells
+#define EFFECTS           1         // 0 = as drawn by the game
+#define EFFECT_SOFT       0.60      // distance before the ground or a model where they start to fade (a map tile is 2)
+#define EFFECT_FIRE       1.00      // brightness of the flames: higher = whiter heart
+#define EFFECT_POWER      1.70      // of the magic
+#define EFFECT_CONTRAST   1.30      // between their weak and strong parts
+#define EFFECT_COLOR      1.60      // of the magic: higher = deeper colors, only pale in the heart
+#define EFFECT_LIGHT      0.25      // light received by what is around
+
 // The game cuts everything above white: white feathers, snow, sunlit stone. We get it whole, and compress the tones from
 // this one up instead. Lower = more detail in the light parts, but a duller image (0.30 to 0.90)
 #define LIGHT_FROM        0.70
@@ -115,7 +124,7 @@ static const float4 LOOKS[18][4] = {
 #define GROUND_RELIEF     1.00                       // hollows in the shade, tops of the grass and stones in the light
 #define GROUND_SUN        0.30                       // part of the relief lit from the side of the sun
 #define GROUND_GRAIN      0.18                       // finer detail when seen from near, where the texture is blurred
-#define GROUND_VARIATION  0.50                       // lighter and darker areas, which hide the repetition
+#define GROUND_VARIATION  0.25                       // lighter and darker areas, which hide the repetition
 
 // Models: creatures, heroes, buildings, trees. The game draws them as painted paper, lit by vertex. Not available with the
 // antialiasing of the game
@@ -160,6 +169,7 @@ static const float4 LOOKS[18][4] = {
 #define LAVA_SPEED        1.00                       // of the flow
 #define LAVA_CRUST        0.52                       // part covered by the dark crust: 0 = none, 1 = only thin cracks are left
 #define LAVA_GLOW         1.00                       // light of the cracks
+#define LAVA_IN_TOWN      0                          // 1 = crust on the lake of the Fortress town too, 0 = liquid, as the game draws it
 #define LAVA_TOWN         2.20                       // size of the plates in the lake of the Fortress town, seen from far
 #define LAVA_TOWN_FOG     0.25                       // part of the orange fog of this town that covers it: all of it hides the crust
 #define LAVA_TOWN_PIT     1.00                       // light of this fog on the rocks and buildings around, 1 = as in the game
@@ -269,9 +279,10 @@ float4 ground(sampler2D image, float2 uv, float2 place)
                 + smooth_noise(texel * 1.9 + 7.0) - 1.0;
     grain *= GROUND_GRAIN * saturate(1.5 - texels);
 
-    // lighter and darker areas, of two sizes
-    float area = smooth_noise(float2(place.x * 0.8 - place.y * 0.6, place.x * 0.6 + place.y * 0.8) / 7.0) * 0.6
-               + smooth_noise(place / 2.6) * 0.4 - 0.5;
+    // lighter and darker areas. The noise is made of cells: turned along the sides of the map, or alone, they show as squares
+    float area = smooth_noise(float2(place.x * 0.80 - place.y * 0.60, place.x * 0.60 + place.y * 0.80) / 7.0 + 3.0) * 0.40
+               + smooth_noise(float2(place.x * 0.94 + place.y * 0.34, place.y * 0.94 - place.x * 0.34) / 5.2 + 5.0) * 0.35
+               + smooth_noise(float2(place.x * 0.50 - place.y * 0.87, place.x * 0.87 + place.y * 0.50) / 3.9 + 9.0) * 0.25 - 0.5;
 
     float3 result = color.rgb * (1.0 + relief) * (1.0 + clamp(grain, -0.5, 0.6)) * (1.0 + area * GROUND_VARIATION);
     return float4(lerp(color.rgb, result, GROUND), color.a);
@@ -285,6 +296,13 @@ float4 Material[2] : register(c22);     // relief, shine, sharp, sky | edge, sof
 float4 SkinMaterial[2] : register(c24);
 float4 Parts : register(c26);           // what the texture may hold: metal, gold, skin. w: least part of metal,
                                         // -1: horse, see below
+
+// Never quite black: the light received is found by dividing by it
+float4 model_color(sampler2D image, float2 uv)
+{
+    float4 color = tex2D(image, uv);
+    return float4(max(color.rgb, 0.008), color.a);
+}
 
 float model_height(sampler2D image, float2 uv) { return dot(tex2Dbias(image, float4(uv, 0, 0.6)).rgb, float3(0.35, 0.50, 0.15)); }
 
@@ -307,10 +325,18 @@ float2 parts_of(float3 color, float2 uv)
 }
 
 // lit: the color given by the shader of the game. normal: packed, place: both in the world
+// 1 for the models that the game lights evenly, whatever their side: their picture is their light
+float own_light(float3 shade, float3 sun, float3 lit)
+{
+    float3 received = shade + sun;
+    float uneven = max(abs(received.r - received.g), abs(received.g - received.b)) / max(received.g, 0.001);
+    return step(uneven, 0.02) * smoothstep(0.30, 0.60, max(lit.r, max(lit.g, lit.b)));
+}
+
 float3 model(sampler2D image, float2 uv, float3 lit, float3 normal, float3 place)
 {
-    float3 color = tex2D(image, uv).rgb;
-    float3 light = lit / max(color, 0.03);                                  // received here, shadows included
+    float3 color = model_color(image, uv).rgb;
+    float3 light = min(lit / color, 4.0);                                  // received here, shadows included
     float3 smooth_normal = normalize(normal * 2.00787 - 1.00787);
 
     // bumps: light tones are higher. Slope of the height along the surface, whatever the texture mapping
@@ -344,7 +370,10 @@ float3 model(sampler2D image, float2 uv, float3 lit, float3 normal, float3 place
     float3 around = lerp(float3(0.66, 0.61, 0.57), float3(1.55, 1.75, 2.05), up);
     around += float3(2.2, 1.9, 1.4) * pow(saturate(dot(mirror, ToSun.xyz)), 6.0) * sun;     // the bright sky around the sun
     result *= lerp(1.0, around, metal * MODEL_METAL);
-    result += light * up * look.w * (1.0 - metal) * (0.05 + 0.30 * edge * edge) * float3(0.80, 0.95, 1.20) * MODEL_SHINE;
+    // the sky on the rest: comes slowly, else it shows as patches, and keeps part of the color of the skin, else dark red turns purple
+    float open = mirror.z * 0.5 + 0.5;
+    result += light * open * open * look.w * (1.0 - metal) * (0.05 + 0.30 * edge * edge) * float3(0.80, 0.95, 1.20)
+            * lerp(1.0, color / max(color.r, max(color.g, color.b)), 0.7) * MODEL_SHINE;
 
     float facing = saturate(dot(bumped, middle));
     float shine = pow(facing, 45.0) * metal * 4.0 + pow(facing, look.z) * look.y * (1.0 - metal);
@@ -354,6 +383,43 @@ float3 model(sampler2D image, float2 uv, float3 lit, float3 normal, float3 place
 }
 
 #elif defined(SHADOW_SHADER)    // compiled with the other shaders of the game that receive shadows
+
+#elif defined(EFFECT_SHADER)    // fire, smoke and spells: also draws their light in an image of its own, added up without limit
+
+struct Effect { float4 scene : COLOR0, light : COLOR1; };
+
+// A model that only adds its color, multiplied by its alpha
+Effect effect_light(float4 color)
+{
+    Effect result = { color, color };
+    return result;
+}
+
+sampler2D Particles : register(s0);
+sampler2D SceneDepth : register(s3);
+float4 ToScreen[3] : register(c20);     // rows of the camera of the game: x, y, distance
+float4 DepthReading : register(c23);    // xy: depth = x + y / distance. zw: size of a pixel
+
+// The particles, whose color is already multiplied by their alpha: 0 for the ones that only add light
+Effect ParticlePS(float4 tint : COLOR0, float4 seen : COLOR1, float2 uv : TEXCOORD0, float4 place : TEXCOORD5)
+{
+    float4 color = tex2D(Particles, uv) * tint * seen.w;
+
+    // fades just before what is behind, except the pictures laid on the ground
+    float4 at = float4(place.xyz, 1.0);
+    float away = dot(ToScreen[2], at);
+    float2 screen = float2(dot(ToScreen[0], at), -dot(ToScreen[1], at)) / away * 0.5 + 0.5 + DepthReading.zw * 0.5;
+    float behind = DepthReading.y / (min(tex2D(SceneDepth, screen).r, 0.99999) - DepthReading.x);
+    float3 side = normalize(cross(ddx(place.xyz), ddy(place.xyz)));
+    float faces = smoothstep(0.80, 0.95, abs(dot(side, normalize(ToScreen[2].xyz))));
+    color *= lerp(1.0, smoothstep(0.0, 1.0, (behind - away) / EFFECT_SOFT), faces);
+
+    // smoke is not light
+    float most = max(color.r, max(color.g, color.b));
+    float shines = saturate((most - color.a) / max(most, 0.001) * 1.5);
+    Effect result = { color, float4(color.rgb * shines, color.a) };
+    return result;
+}
 
 #elif defined(WATER_SHADER)
 
@@ -619,7 +685,16 @@ float strongest(float3 color) { return max(color.r, max(color.g, color.b)); }
 // keeps the drawing inside the area. Lowering each pixel by itself would flatten it
 float4 TonePS(float2 uv : TEXCOORD0) : COLOR
 {
-    float3 color = clamp(tex2Dlod(Source, float4(uv, 0, 0)).rgb, 0.0, 4.0);
+    float4 drawn = tex2Dlod(Source, float4(uv, 0, 0));
+    float3 color = drawn.rgb, effects = 0;
+    if (View.w > 0)
+    {
+        // what is around fire and spells receives their light
+        effects = max(tex2Dlod(NearBloom, float4(uv, 0, 0)).rgb, 0.0);
+        color = max(color - effects, 0.0);
+        color *= 1.0 + (1.0 - exp(-tex2Dlod(WideBloom, float4(uv, 0, 0)).rgb * 2.0)) * EFFECT_LIGHT;
+    }
+    color = clamp(color, 0.0, 4.0);
     float tone = strongest(color);
     [branch] if (tone > LIGHT_FROM)
     {
@@ -644,7 +719,20 @@ float4 TonePS(float2 uv : TEXCOORD0) : COLOR
         color *= lerp(1.0, (0.9 + 0.1 * (1.0 - exp((0.9 - tone) * 10.0))) / max(tone, 0.001), step(0.9, tone));
         color = lerp(color, as_drawn, strong);
     }
-    return float4(color, 1);
+    // The effects drawn over each other add up far above white, where the game cuts them. Magic is lowered as a whole and
+    // keeps its color, deep where it is weak. The flames keep the color the game gives them, up to white in their heart,
+    // but reach it slowly: some drawing is left
+    float strength = strongest(effects);
+    if (strength > 0.001)
+    {
+        float3 hue = max(effects / strength, 0.001);
+        float heat = 1.0 - exp(-pow(strength * EFFECT_POWER, EFFECT_CONTRAST));
+        float3 magic = pow(hue, lerp(EFFECT_COLOR, 0.9, heat * heat * heat)) * heat * 0.8;
+        float3 flames = effects * EFFECT_FIRE;
+        flames /= pow(1.0 + flames * flames * flames, 1.0 / 3.0);
+        color = 1.0 - (1.0 - saturate(color)) * (1.0 - lerp(magic, flames, saturate((hue.r - hue.b) * 1.5)));
+    }
+    return float4(color, saturate(drawn.a - 1.0));         // what makes its own light
 }
 
 // 4 bilinear reads cover the 4x4 pixels of each target pixel: small highlights don't flicker
@@ -907,7 +995,10 @@ float4 CompositePS(float2 uv : TEXCOORD0, Look look) : COLOR
         haze = fog_at(away);
         float2 half_size = half_size_at(uv, away);
         float light = lerp(1.0, half_size.x, AO_STRENGTH * (1.0 - haze));       // no shadow in the fog
-        color *= lerp(AO_COLOR, 1.0, light);
+        // lava and fire make their own light: known when drawn, or bright and nearly without blue, which no lit ground is
+        float glowing = tex2Dlod(Source, float4(uv, 0, 0)).a;
+        glowing = max(glowing, smoothstep(0.35, 0.65, color.r) * smoothstep(0.62, 0.80, 1.0 - color.b / max(color.r, 0.001)));
+        color *= lerp(AO_COLOR, 1.0, lerp(light, 1.0, glowing));
         haze = tex2Dlod(DepthBuffer, float4(uv, 0, 0)).r >= SKY ? 0.0 : sqrt(haze) * HAZE;
         color = lerp(color, FogColor.rgb * HAZE_TINT, haze);
 

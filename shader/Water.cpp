@@ -184,7 +184,7 @@ bool Water::begin_draw(IDirect3DSurface9* scene, UINT scene_width, UINT scene_he
     device->GetVertexShader(&game_vertex);
     const Kind kind = game_vertex ? kind_of(game_vertex) : NOT_WATER;
     const SceneEffect::Depth depth = effect.depth();
-    bool ours = kind != NOT_WATER && depth.texture && (kind != MOVING_PICTURE || lava_picture());
+    bool ours = kind != NOT_WATER && depth.texture && (kind != MOVING_PICTURE || (shader_setting("LAVA_IN_TOWN") > 0 && lava_picture()));
     Liquid liquid = OTHER;
     if (ours) {
         load();

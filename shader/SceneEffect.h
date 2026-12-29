@@ -19,7 +19,7 @@ public:
     ~SceneEffect() { release_all(); }
 
     // `image`: the scene with its tones above white (FullRange), null when it is on the screen. False when nothing was drawn
-    bool apply(IDirect3DTexture9* image);
+    bool apply(IDirect3DTexture9* image, IDirect3DTexture9* effects = nullptr);
     bool is_enabled() const { return enabled && !targets_failed; }
     void before_reset();                          // video memory resources must be gone before a Reset
     // Replaces the depth buffer of the device by a texture of the same size: the depth buffers the game creates can't

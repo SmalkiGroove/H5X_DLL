@@ -42,6 +42,7 @@ metal           : runic_war|ogre_shield|smithy_hummer|helm_of_chaos|mithral|moon
 wood metal      : weapon|wulfstan_axe|rolf_axe|_sword(_lod)?[.(]|demonlord_flag|ammowagon|ammo_?wagon|ballista|cyclop_?club|highdruid_add|druid_add|goblin-sword|zehir_add|mouted_add|-staff|flag_met|mammothmask
 stone           : gargoyle|stonegolem|earth_?elemental|(fire|magma|lava)_?dragon|lavadragon|rune_of_flame|city_mg|hellpikes|imp_crus|goldmine|/prison|siren|mausoleum|rithall|demonic_gate
 bone            : bonedragon|horrr?ordragon|shadowdragon|skull|scull|skeleton|dragon_bone|great_lich
+scales gold     : legendarydragon
 scales          : dragon|hydra|lizard|(marauder|rider)_add_01|basilisk|wyvern|paokai|spider|kraken|quasit
 leather         : succubus_wing|biara2?_wing|_wing(_lod)?[.(]
 fur             : griffin(?!bastion)|firebird|phoenix|pigeon|raven|wolf-wolf|behemoth|mammothsbody|snowmonkey|einherjar/texture1|bear_shawl|mantikora

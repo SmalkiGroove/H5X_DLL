@@ -343,7 +343,7 @@ void SceneEffect::set_place(bool use_depth) {
     device->SetPixelShaderConstantF(6, constants[0], ARRAYSIZE(constants));
 }
 
-bool SceneEffect::apply(IDirect3DTexture9* image) {
+bool SceneEffect::apply(IDirect3DTexture9* image, IDirect3DTexture9* effects) {
     if (!enabled || targets_failed) return false;
     if (!vertex_shader && (shaders_tried || !load_shaders())) return false;
     bool drawn = false;
@@ -368,7 +368,7 @@ bool SceneEffect::apply(IDirect3DTexture9* image) {
                 bool use_depth = has_camera && depth_buffer.surface && depth == depth_buffer.surface;
                 float constants[4][4] = {
                     { projection[0], projection[1], projection[2], projection[3] },
-                    { center[0], center[1], use_depth ? 1.0f : 0.0f, 0 },
+                    { center[0], center[1], use_depth ? 1.0f : 0.0f, image && effects ? 1.0f : 0.0f },
                     { fog[0], fog[1], fog[2], fog[3] }, { fog[4], fog[5], fog[6], fog[7] },
                 };
                 device->SetPixelShaderConstantF(2, constants[0], 4);
@@ -393,7 +393,20 @@ bool SceneEffect::apply(IDirect3DTexture9* image) {
                     full_range.texture = image;
                     full_range.width = desc.Width;
                     full_range.height = desc.Height;
+                    if (effects) {
+                        // the light of fire and spells on what is around
+                        Target light = full_range;
+                        light.texture = effects;
+                        draw(PASS_DOWNSAMPLE, near_temp, light);
+                        draw(PASS_DOWNSAMPLE, wide_bloom, near_temp);
+                        draw(PASS_BLUR, wide_temp, wide_bloom, 1, 0);
+                        draw(PASS_BLUR, wide_bloom, wide_temp, 0, 1);
+                        device->SetTexture(1, effects);
+                        device->SetTexture(2, wide_bloom.texture);
+                    }
                     draw(PASS_TONE, scene, full_range);
+                    device->SetTexture(1, nullptr);
+                    device->SetTexture(2, nullptr);
                 }
                 draw(PASS_BRIGHT, near_bloom, scene);
                 draw(PASS_BLUR, near_temp, near_bloom, 1, 0);

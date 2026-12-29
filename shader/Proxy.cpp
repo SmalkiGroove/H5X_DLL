@@ -208,7 +208,7 @@ static void begin_scene() {
 static void apply_effect() {
     if (!current_effect) return;
     IDirect3DTexture9* image = current_range->end();
-    if (!current_effect->apply(image) && image) current_range->copy_to_screen();
+    if (!current_effect->apply(image, current_range->effects()) && image) current_range->copy_to_screen();
 }
 
 // For the test program: runs the effect on the current device's back buffer
