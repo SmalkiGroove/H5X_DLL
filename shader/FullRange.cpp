@@ -369,6 +369,7 @@ struct TextureMaterial {
     int material = -1;                              // in MATERIALS, -1: drawn as in the game
     bool metal = false, gold = false, skin = false; // what the texture may hold besides, found by its color
     bool horse = false;                             // horse of a knight: its coat is as gray as its armor, never metal
+    bool lava = false;                              // drawn by Water
 };
 
 static const char* const MATERIALS[] = { "STONE", "CLOTH", "LEATHER", "SKIN", "SCALES", "FUR", "BONE", "WOOD", "CRYSTAL", "ICE", "LEAVES", "METAL" };
@@ -391,7 +392,7 @@ static const float* material_values(int material) {
     return values[material];
 }
 
-// "<hash> <material> [metal] [gold] [skin] [horse]    # <image>"
+// "<hash> <material> [metal] [gold] [skin] [horse] [lava]    # <image>"
 static std::map<unsigned long long, TextureMaterial> read_materials() {
     std::map<unsigned long long, TextureMaterial> known;
     char path[MAX_PATH], line[512];
@@ -410,6 +411,7 @@ static std::map<unsigned long long, TextureMaterial> read_materials() {
                 if (!_stricmp(word, "gold") || !_stricmp(word, "metal")) found.gold = true;
                 if (!_stricmp(word, "skin")) found.skin = true;
                 if (!_stricmp(word, "horse")) found.horse = true;
+                if (!_stricmp(word, "lava")) found.lava = true;
             }
         }
         fclose(file);
@@ -448,6 +450,30 @@ static TextureMaterial material_of(IDirect3DTexture9* texture) {
     } else found.material = STONE;
     texture->SetPrivateData(KIND, &found, sizeof found, 0);
     return found;
+}
+
+// The orange fog in the pit of the Fortress town hides the rocks in its lake of lava, flat next to our crust
+void FullRange::darken_fog() {
+    static float light = 1;
+    static int version = -1;
+    if (version != shader_version()) {
+        version = shader_version();
+        light = shader_setting("LAVA") > 0 ? min(max(shader_setting("LAVA_TOWN_PIT"), 0.0f), 1.0f) : 1.0f;
+    }
+    const float part = 1 - (1 - light) * shown_game_scene().places[PLACE_FORTRESS];
+    fog_darkened = part < 1;
+    if (!fog_darkened) return;
+    device->GetRenderState(D3DRS_FOGCOLOR, &game_fog_color);
+    // browner than the one of the game: only darker, it turns to a pure red
+    const float color[3] = { (float)(game_fog_color >> 16 & 255), (float)(game_fog_color >> 8 & 255), (float)(game_fog_color & 255) };
+    const float gray = (color[0] * 0.30f + color[1] * 0.59f + color[2] * 0.11f) * (1 - part) * 0.6f;
+    DWORD mixed[3];
+    for (int i = 0; i < 3; i++) mixed[i] = (DWORD)min((color[i] * (1 - (1 - part) * 0.6f) + gray) * part, 255.0f);
+    device->SetRenderState(D3DRS_FOGCOLOR, (game_fog_color & 0xFF000000) | mixed[0] << 16 | mixed[1] << 8 | mixed[2]);
+}
+
+bool is_lava(IDirect3DTexture9* texture) {
+    return material_of(texture).lava;
 }
 
 // Everything else that is solid. Fading or see-through things (spells, decals, selection circles) don't write the depth
@@ -489,6 +515,7 @@ bool FullRange::begin_model() {
     constants[6][3] = look.material == METAL ? 0.6f : look.horse ? -1.0f : 0.0f;     // paint and leather straps on the armour textures
     device->SetPixelShaderConstantF(GROUND_CONSTANT, constants[0], 7);
     set_shadow_reading();
+    darken_fog();
     device->SetPixelShader(current->model);
     return true;
 }
@@ -499,6 +526,8 @@ void FullRange::end_draw() {
         return;
     }
     device->SetPixelShader(current->shader);
+    if (fog_darkened) device->SetRenderState(D3DRS_FOGCOLOR, game_fog_color);
+    fog_darkened = false;
     if (game_shadow_filter != D3DTEXF_LINEAR) device->SetSamplerState(1, D3DSAMP_MINFILTER, game_shadow_filter);
     if (game_vertex) device->SetVertexShader(game_vertex);
     release(game_vertex);

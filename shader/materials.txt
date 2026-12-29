@@ -4,12 +4,14 @@
 #
 # The first line that matches wins. A line [regular expression] starts a section: its rules are only for the images whose path
 # matches it, [] is for all. The materials are the MATERIAL_* lines of H5X_Shader.fx; `glow` is left as the game draws it.
+# `lava` is drawn by the lava shader (LavaPS), only for the models with a moving picture (M_CLOUDS_H5).
 # Most textures of creatures mix several materials: the parts are found by their color, only where allowed here:
 #   metal  gray without warmth, or golden       gold  golden only       skin  skin of humans, elves and dwarves
 #   horse  no metal where the horses of the knights have their coat (they share one image layout)
 # A texture without a rule is cloth metal skin on a creature or hero, stone otherwise.
 
 # ---- light, spells, interface, ghosts
+lava            : /fortrest/lava/lava_root-lava
 glow            : /effects?(_+\d+)?/|glow|swordadd|sword_idle|/skydome|/scydome|interface/|/ui/|symbol|selection|spellbook|dummy|editor
 glow            : rays|ray_\d|fx_lash|lightning|vampirfire|nosferatu.*fire|wavefire|magerune|bloodyenergy|_nolm|pointgr|pointred|targetgr|targetred
 glow            : ghosts?2|poltergeist|ghost-ghost|/ghost/|/ghosts/|ghosts?_lod|isabel_ghost|knight_ghost|fire_?elemental|wind_?elemental|cabbala

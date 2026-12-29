@@ -7,7 +7,8 @@ class SceneEffect;
 // Replaces the water of the maps, battlefields and towns. The game draws it after the ground, as a transparent picture that
 // moves (with small reflections on some maps). Here the shader of H5X_Shader.fx (WATER_SHADER) sees what is under the
 // surface and how deep: color by depth, waves that bend what is seen through them, foam along the shores.
-// Same for the lava: dark crust that drifts, broken by glowing cracks.
+// Same for the lava: dark crust that drifts, broken by glowing cracks. The lake of the Fortress town is a model with a moving
+// picture (M_CLOUDS_H5), without shadows.
 // Needs the readable depth buffer (SceneEffect) and the floating point image of the scene (FullRange).
 class Water {
 public:
@@ -21,10 +22,11 @@ public:
     void release_all();                         // before a Reset
 
 private:
-    enum Kind { NOT_WATER, PLAIN, REFLECTING };
+    enum Kind { NOT_WATER, PLAIN, REFLECTING, MOVING_PICTURE };
     enum Liquid { WATER, LAVA, LIQUID_COUNT, OTHER };
     Kind kind_of(IDirect3DVertexShader9* shader);
     Liquid liquid_drawn();
+    bool lava_picture();
     void load();
     bool create_waves();
 

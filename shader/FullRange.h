@@ -5,6 +5,7 @@
 #include "Water.h"
 
 void set_shadow_scale(IDirect3DDevice9* device);        // pixel shader constant of `soft_shadow`, before a draw
+bool is_lava(IDirect3DTexture9* texture);               // by H5X_Materials.txt
 
 // Lets the 3D scene keep what is brighter than white. The pixel shaders of the game multiply the light by 4 (mul_x4_sat),
 // then cut the result at white, and the screen can't hold more: white feathers, snow or cloth lose their drawing.
@@ -62,6 +63,9 @@ private:
     bool begin_soft_shadow();
     bool replace_vertex_shader(bool needs_normal);
     void set_shadow_reading();
+    void darken_fog();
+    bool fog_darkened = false;
+    DWORD game_fog_color = 0;                                   // of the game during a replaced draw
     DWORD game_shadow_filter = D3DTEXF_LINEAR;                  // of the game during a replaced draw
     void bind(IDirect3DSurface9* from, IDirect3DSurface9* to);
 

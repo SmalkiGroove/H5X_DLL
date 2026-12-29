@@ -15,7 +15,8 @@ template <class T> static void release(T*& object) {
 }
 
 // The vertex shaders of the water are the only ones to use these constants together: 31 and 32 move the texture, 41 the
-// surface (plain water), 34 to 36 place the reflections
+// surface (plain water), 34 to 36 place the reflections. 25 moves the pictures of the models that have a moving one, and gives
+// no shadow: without the 24, 26 and 27 of the shadows
 Water::Kind Water::kind_of(IDirect3DVertexShader9* shader) {
     auto known = kinds.find(shader);
     if (known != kinds.end()) return known->second;
@@ -38,7 +39,8 @@ Water::Kind Water::kind_of(IDirect3DVertexShader9* shader) {
     }
     if (used[31] && used[32] && used[41]) kind = PLAIN;
     if (used[31] && used[32] && used[34] && used[35] && used[36]) kind = REFLECTING;
-    if (kind != NOT_WATER) shader_log("water: %s", kind == PLAIN ? "plain" : "reflecting");
+    if (kind == NOT_WATER && used[25] && used[30] && !used[24] && !used[26] && !used[27]) kind = MOVING_PICTURE;
+    if (kind != NOT_WATER) shader_log("water: %s", kind == PLAIN ? "plain" : kind == REFLECTING ? "reflecting" : "moving pictures");
     return kind;
 }
 
@@ -146,6 +148,15 @@ Water::Liquid Water::liquid_drawn() {
     return liquid;
 }
 
+// A model whose texture is "lava" in materials.txt
+bool Water::lava_picture() {
+    IDirect3DBaseTexture9* base = nullptr;
+    device->GetTexture(0, &base);
+    const bool lava = base && base->GetType() == D3DRTYPE_TEXTURE && is_lava((IDirect3DTexture9*)base);
+    release(base);
+    return lava;
+}
+
 void Water::load() {
     if (version == shader_version()) return;
     version = shader_version();
@@ -173,11 +184,11 @@ bool Water::begin_draw(IDirect3DSurface9* scene, UINT scene_width, UINT scene_he
     device->GetVertexShader(&game_vertex);
     const Kind kind = game_vertex ? kind_of(game_vertex) : NOT_WATER;
     const SceneEffect::Depth depth = effect.depth();
-    bool ours = kind != NOT_WATER && depth.texture;
+    bool ours = kind != NOT_WATER && depth.texture && (kind != MOVING_PICTURE || lava_picture());
     Liquid liquid = OTHER;
     if (ours) {
         load();
-        liquid = kind == REFLECTING ? WATER : liquid_drawn();
+        liquid = kind == REFLECTING ? WATER : kind == MOVING_PICTURE ? LAVA : liquid_drawn();
         ours = liquid != OTHER && pixel_shaders[liquid];
     }
     if (ours) {                                 // not in the image of the reflections, and with the depth buffer we can read
@@ -227,9 +238,11 @@ bool Water::begin_draw(IDirect3DSurface9* scene, UINT scene_width, UINT scene_he
     }
 
     const GameScene& place = shown_game_scene();
+    DWORD onto = D3DBLEND_INVSRCALPHA;
+    device->GetRenderState(D3DRS_DESTBLEND, &onto);
     float constants[6][4] = {
         { depth.projection[2], depth.projection[3], (GetTickCount() % 3600000) / 1000.0f, kind == REFLECTING && game_textures[2] ? 1.0f : 0.0f },
-        { 1.0f / scene_width, 1.0f / scene_height, place.is_town ? 1.0f : 0.0f, 0 },
+        { 1.0f / scene_width, 1.0f / scene_height, place.is_town ? 1.0f : 0.0f, kind != MOVING_PICTURE ? 0.0f : onto == D3DBLEND_ONE ? 2.0f : 1.0f },
         {}, {}, {},
         { depth.forward[0], depth.forward[1], depth.forward[2], 0 },
     };

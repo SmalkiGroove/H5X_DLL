@@ -160,6 +160,9 @@ static const float4 LOOKS[18][4] = {
 #define LAVA_SPEED        1.00                       // of the flow
 #define LAVA_CRUST        0.52                       // part covered by the dark crust: 0 = none, 1 = only thin cracks are left
 #define LAVA_GLOW         1.00                       // light of the cracks
+#define LAVA_TOWN         2.20                       // size of the plates in the lake of the Fortress town, seen from far
+#define LAVA_TOWN_FOG     0.25                       // part of the orange fog of this town that covers it: all of it hides the crust
+#define LAVA_TOWN_PIT     1.00                       // light of this fog on the rocks and buildings around, 1 = as in the game
 
 // Cast shadows of the maps, battlefields and towns: sharp where the object touches the ground, softer further away. The
 // game draws them with a sharp edge. Not available with the antialiasing of the game
@@ -505,6 +508,7 @@ float4 LavaPS(WaterPoint at) : COLOR
     float2 uv = at.on_screen.xy / away * float2(0.5, -0.5) + 0.5 + WaterScreen.xy * 0.5;
     float3 place = at.place;
     float depth = max(place.z - bottom_at(uv, place, away).z, 0.0);
+    place.xy /= WaterScreen.z > 0 ? LAVA_TOWN : 1.0;
 
     // everything drifts, not at the same speed everywhere
     float2 p = place.xy - time * float2(0.16, 0.07);
@@ -526,8 +530,8 @@ float4 LavaPS(WaterPoint at) : COLOR
     heat = saturate(heat * (0.70 + 0.35 * alive) + open * 0.25 * rough.z);
     heat = saturate(heat + (1.0 - saturate(depth / 0.35)) * 0.20);                                        // along the banks
 
-    float shadow = shadow_at(at.shadow);
-    float3 light = lerp(at.sunlit.rgb, at.shaded.rgb, shadow) * 4.0;
+    float shadow = WaterScreen.w > 0 ? 0.0 : shadow_at(at.shadow);
+    float3 light = lerp(at.sunlit.rgb, at.shaded.rgb, shadow) * (WaterScreen.z > 0 ? 1.6 : 4.0);          // no sun in the pit of the town
 
     // rock: lumps, small cracks, and a dull red near the glowing ones
     float2 bumps = (rough.xy - 0.5) * 0.5 + (grain.xy - 0.5) * 0.6 + (stone.yx - 0.5) * 0.7;
@@ -537,8 +541,8 @@ float4 LavaPS(WaterPoint at) : COLOR
     crust += float3(0.34, 0.040, 0.005) * pow(1.0 - saturate(min(plate * 1.7, piece * 2.6)), 3.0) * (0.3 + 0.9 * alive) * LAVA_GLOW;
     float3 color = lerp(crust, 0.0, smoothstep(0.15, 0.55, heat)) + molten(heat) * LAVA_GLOW;
 
-    color = lerp(color, WaterFog.rgb, 1.0 - at.shaded.w);
-    return float4(color * at.sunlit.w, saturate((depth - 0.04 - ragged * 0.8) * 4.0));
+    color = lerp(color, WaterFog.rgb, (1.0 - at.shaded.w) * (WaterScreen.z > 0 ? LAVA_TOWN_FOG : 1.0));
+    return float4(color * at.sunlit.w, WaterScreen.w > 1.5 ? 0.0 : saturate((depth - 0.04 - ragged * 0.8) * 4.0));
 }
 
 #else
