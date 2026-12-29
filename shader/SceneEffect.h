@@ -27,6 +27,9 @@ public:
     void replace_depth_buffer();
     // Keeps the camera and the fog the game gives to its vertex shaders
     void on_vertex_constants(UINT start, const float* data, UINT count);
+    // What the water needs to know how deep it is. No texture: the depth can't be read
+    struct Depth { IDirect3DTexture9* texture; IDirect3DSurface9* surface; const float* projection; const float* forward; };
+    Depth depth() const { return { has_camera ? depth_buffer.texture : nullptr, depth_buffer.surface, projection, camera.forward }; }
     void on_frame_end();                          // toggle key, shader file reload
 
 private:

@@ -54,7 +54,7 @@ void shader_log(const char* format, ...) {
 
 class Device : public IDirect3DDevice9 {
 public:
-    Device(IDirect3DDevice9* real, IDirect3D9* parent) : real(real), parent(parent), effect(new SceneEffect(real)), range(new FullRange(real)) {
+    Device(IDirect3DDevice9* real, IDirect3D9* parent) : real(real), parent(parent), effect(new SceneEffect(real)), range(new FullRange(real, *effect)) {
         parent->AddRef();
         current_effect = effect;
         current_range = range;

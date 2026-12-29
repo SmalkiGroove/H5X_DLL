@@ -2,6 +2,7 @@
 #include <d3d9.h>
 #include <map>
 #include <string>
+#include "Water.h"
 
 // Lets the 3D scene keep what is brighter than white. The pixel shaders of the game multiply the light by 4 (mul_x4_sat),
 // then cut the result at white, and the screen can't hold more: white feathers, snow or cloth lose their drawing.
@@ -15,7 +16,7 @@
 // and highlights the same way, from its `model` function.
 class FullRange {
 public:
-    explicit FullRange(IDirect3DDevice9* device) : device(device) {}
+    FullRange(IDirect3DDevice9* device, const SceneEffect& effect) : device(device), water(device, effect) {}
     ~FullRange();
 
     void begin();                               // before the scene
@@ -30,7 +31,7 @@ public:
     IDirect3DSurface9* game_target(IDirect3DSurface9* target) const { return active && target == surface ? screen : target; }
     void on_create_shader(const DWORD* code, IDirect3DPixelShader9* shader);
     HRESULT set_shader(IDirect3DPixelShader9* shader);
-    // Around a draw of the game: true when it is the terrain or a model, drawn with its own shader until end_draw
+    // Around a draw of the game: true when it is the terrain, a model or water, drawn with its own shader until end_draw
     bool begin_draw();
     void end_draw();
 
@@ -57,6 +58,8 @@ private:
     void bind(IDirect3DSurface9* from, IDirect3DSurface9* to);
 
     IDirect3DDevice9* device;
+    Water water;
+    bool water_drawn = false;                   // the draw replaced is water
     std::map<IDirect3DPixelShader9*, Uncut> uncut_shaders;      // by shader of the game
     // of the game (referenced) -> also giving the position on the map, null when it can't
     std::map<IDirect3DVertexShader9*, Positioned> position_shaders;

@@ -249,7 +249,10 @@ bool FullRange::replace_vertex_shader(bool needs_normal) {
 }
 
 bool FullRange::begin_draw() {
-    if (!active || !current || shader_source().empty()) return false;        // not loaded before the end of the first scene
+    if (!active || shader_source().empty()) return false;        // not loaded before the end of the first scene
+    water_drawn = water.begin_draw(surface, width, height);
+    if (water_drawn) return true;
+    if (!current) return false;
     if (current->version != shader_version()) {
         current->version = shader_version();
         current->model_tried = false;
@@ -430,6 +433,10 @@ bool FullRange::begin_model() {
 }
 
 void FullRange::end_draw() {
+    if (water_drawn) {
+        water.end_draw();
+        return;
+    }
     device->SetPixelShader(current->shader);
     device->SetVertexShader(game_vertex);
     release(game_vertex);
@@ -484,6 +491,7 @@ void FullRange::begin() {
     if (create() && SUCCEEDED(device->StretchRect(screen, nullptr, surface, nullptr, D3DTEXF_NONE))) {
         bind(screen, surface);
         active = true;
+        water.begin_scene();
         IDirect3DPixelShader9* shader = nullptr;
         device->GetPixelShader(&shader);
         set_shader(shader);
@@ -520,6 +528,7 @@ FullRange::~FullRange() {
 
 void FullRange::release_all() {
     active = failed = false;
+    water.release_all();
     current = nullptr;
     release(game_shader);
     release(surface);

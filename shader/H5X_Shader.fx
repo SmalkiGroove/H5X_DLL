@@ -143,6 +143,18 @@ static const float4 LOOKS[18][4] = {
 #define MATERIAL_LEAVES     0.60, 0.12, 12,  0.05, 0.80, 0.60
 #define MATERIAL_METAL      1.00, 0.10, 10,  0.20, 1.00, 0.00     // under the metal effect (MODEL_METAL)
 
+// Water of the maps, battlefields and towns. The game draws a transparent picture that moves. Not available with the
+// antialiasing of the game
+#define WATER             1.00                       // 0 = as the game draws it
+#define WATER_CLEAR       float3(1.10, 0.48, 0.32)   // how fast red, green and blue disappear with the depth: more = darker bottom
+#define WATER_COLOR       float3(0.014, 0.085, 0.170)// of deep water
+#define WATER_WAVES       1.00                       // height of the waves
+#define WATER_BEND        0.45                       // how much they move what is seen through them
+#define WATER_SKY         0.75                       // reflection of the sky, or of the shores on the maps where the game draws them
+#define WATER_SPARKLE     1.00                       // sunlight on the waves
+#define WATER_LINES       0.55                       // light moving on the bottom
+#define WATER_FOAM        0.75                       // along the shores
+
 // Read when the game starts only. They replace the settings of the game, 0 = keeps its own
 #define TEXTURE_FILTER    16                         // sharpness of the ground and models seen at an angle: 2, 4, 8 or 16
 #define SHADOW_SIZE       2048                       // detail of the cast shadows: 1024 or 2048 (4096 loses the ones of buildings)
@@ -275,6 +287,137 @@ float3 model(sampler2D image, float2 uv, float3 lit, float3 normal, float3 place
     result += shine * MODEL_SHINE * sun * light * lerp(0.5, color, 0.6);
     result += edge * edge * edge * border.x * MODEL_EDGE * saturate(smooth_normal.z + 0.4) * light * lerp(0.15, color, 0.7) * float3(0.85, 0.95, 1.15);
     return max(result, 0.0);
+}
+
+#elif defined(WATER_SHADER)
+
+float4 WaterDepth : register(c20);      // depth = x + y / distance; z: time, seconds; w: 1 when the game draws reflections
+float4 WaterScreen : register(c21);     // size of a pixel; z: 1 in a town
+float4 WaterCamera : register(c22);     // in the world
+float4 WaterFog : register(c23);        // its color
+float4 WaterSun : register(c24);        // to the sun
+float4 WaterView : register(c25);       // where the camera looks
+
+// Constants of the game
+float4 GameZero : register(c0);
+float4 GameOne : register(c1);
+float4 GameCamera[4] : register(c10);
+float4 GameFog : register(c19);
+float4 GameShadow[3] : register(c24);   // height, y, x in the image of the shadows
+float4 GameShadowSize : register(c27);
+float4 GameExplored : register(c30);
+
+struct WaterPoint
+{
+    float4 on_screen : TEXCOORD0;
+    float3 place : TEXCOORD1;           // in the world
+    float3 shadow : TEXCOORD2;
+    float4 sunlit : TEXCOORD3;          // light received in the sun; w: 0 where the map is not explored
+    float4 shaded : TEXCOORD4;          // light received in the shade; w: visible part through the fog
+};
+
+void WaterVS(float4 position : POSITION, float4 shade : TANGENT0, float4 sun : TANGENT1,
+             out float4 out_position : POSITION, out WaterPoint result)
+{
+    position.w = 1.0;
+    float4 at = float4(dot(position, GameCamera[0]), dot(position, GameCamera[1]), dot(position, GameCamera[2]), dot(position, GameCamera[3]));
+    out_position = at;
+    result.on_screen = at;
+    result.place = position.xyz;
+    result.shadow = float3(float2(dot(position, GameShadow[2]), dot(position, GameShadow[1])) * GameShadowSize.xy + GameShadowSize.zw, dot(position, GameShadow[0]));
+    float explored = shade.w * GameExplored.y + sun.w * GameExplored.x;
+    result.sunlit = float4(sun.rgb, explored);
+    float clear = max(min(at.w * GameFog.x + GameFog.y, position.z * GameFog.z + GameFog.w), GameZero.x);
+    result.shaded = float4(shade.rgb, saturate(clear + 1.0 - explored));
+}
+
+sampler2D Waves : register(s0);         // slope, height, lines
+sampler2D CastShadows : register(s1);
+sampler2D Below : register(s2);         // the scene without the water
+sampler2D Bottom : register(s3);        // its depth
+sampler2D Mirrored : register(s4);      // reflections drawn by the game
+
+// Place in the world of what is seen under the surface
+float3 bottom_at(float2 uv, float3 place, float away)
+{
+    float other = WaterDepth.y / (min(tex2D(Bottom, uv).r, 0.99999) - WaterDepth.x);
+    return WaterCamera.xyz + (place - WaterCamera.xyz) * (other / away);
+}
+
+float4 WaterPS(WaterPoint at) : COLOR
+{
+    float away = at.on_screen.w, time = WaterDepth.z;
+    float2 uv = at.on_screen.xy / away * float2(0.5, -0.5) + 0.5 + WaterScreen.xy * 0.5;
+    float3 place = at.place;
+    float scale = WaterScreen.z > 0 ? 0.6 : 1.0;                    // towns are seen from far, with small waves
+
+    // three sizes of waves, each going its own way
+    float2 p = place.xy / scale;
+    float4 large = tex2D(Waves, p / 23.0 + time * float2(0.011, 0.007));
+    float4 middle = tex2D(Waves, float2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / 11.0 + time * float2(-0.017, 0.013));
+    float4 small = tex2D(Waves, float2(p.x * 0.3 + p.y * 0.95, p.y * 0.3 - p.x * 0.95) / 5.3 + time * float2(0.021, -0.031));
+    float2 slope = ((large.xy - 0.5) * 0.9 + (middle.xy - 0.5) * 0.8 + (small.xy - 0.5) * 0.7) * WATER_WAVES;
+
+    // what is under the surface, moved by the waves, more when deep. Not what stands in front of the water
+    float3 bottom = bottom_at(uv, place, away);
+    float depth = max(place.z - bottom.z, 0.0);
+    float2 moved = uv + slope * float2(1.0, -1.0) * WATER_BEND * saturate(depth * 0.8) / away * float2(WaterScreen.x / WaterScreen.y, 1.0);
+    float3 other = bottom_at(moved, place, away);
+    if (other.z < place.z)
+    {
+        uv = moved;
+        bottom = other;
+    }
+    float shallow = max(place.z - bottom.z, 0.0);
+    float3 below = tex2D(Below, uv).rgb;
+
+    float4 cast = tex2D(CastShadows, at.shadow.xy);
+    float shadow = cast.a - saturate(at.shadow.z) > 0.004 ? 1.0 : 1.0 - cast.r;     // what casts it is higher
+    float3 light = lerp(at.sunlit.rgb, at.shaded.rgb, shadow) * 4.0;
+    float explored = at.sunlit.w;
+
+    // lines of light on the bottom, where two drawings meet
+    float2 q = bottom.xy / scale;
+    float first = tex2D(Waves, q / 9.0 + time * float2(0.017, 0.011) + slope * 0.09).a;
+    float second = tex2D(Waves, float2(q.x * 0.6 + q.y * 0.8, q.y * 0.6 - q.x * 0.8) / 6.5 - time * float2(0.015, 0.019) - slope * 0.07).a;
+    float lines = pow(saturate(1.0 - first * 1.3), 3.0) * pow(saturate(1.0 - second * 1.1), 2.0) * smoothstep(0.30, 0.75, middle.z);
+    below *= 1.0 + (lines * 3.0 - 0.15) * WATER_LINES * saturate(shallow * 2.0) * (1.0 - 0.8 * shadow);
+
+    // the deeper, the more of the color of the water
+    float3 kept = exp(-shallow * 1.7 * WATER_CLEAR);
+    float3 color = below * kept;
+    float3 added = WATER_COLOR * light * (1.0 - kept.r) * (1.0 + (large.z + middle.z - 1.0) * 0.5);
+
+    // reflections
+    float3 to_eye = (WaterCamera.xyz - place) / length(WaterCamera.xyz - place);
+    float3 normal = normalize(float3(-slope * 0.55, 1.0));
+    float facing = saturate(dot(normal, to_eye));
+    float mirror = 0.05 + 0.95 * pow(1.0 - facing, 3.0);
+    float3 sky = lerp(float3(0.62, 0.78, 0.95), float3(1.0, 0.98, 0.95), smoothstep(0.35, 0.75, tex2D(Waves, p / 90.0 + slope * 0.05 + time * 0.0015).b)) * light * 0.7;
+    float2 mirrored = float2(at.on_screen.x, at.on_screen.y) / away * 0.5 + 0.5 + slope * 0.03;
+    sky = lerp(sky, tex2D(Mirrored, mirrored).rgb, WaterDepth.w);
+    mirror = saturate(mirror * WATER_SKY);
+    color *= 1.0 - mirror;
+    added = added * (1.0 - mirror) + sky * mirror;
+
+    // sparkles: the sun seldom stands in front of the camera, they are placed as if it did
+    float3 sun = normalize(float3(WaterView.xy / max(length(WaterView.xy), 0.01) * 0.75 + WaterSun.xy * 0.25, 1.0));
+    float2 fine = tex2D(Waves, p / 2.0 + time * float2(-0.05, 0.03)).xy - 0.5;
+    float3 glint = normalize(float3(-(slope * 0.45 + fine * 0.75), 1.0));
+    float sparkle = pow(saturate(dot(glint, normalize(sun + to_eye))), 300.0) * smoothstep(0.45, 0.70, large.z * 0.5 + middle.z * 0.5);
+    added += sparkle * 0.55 * light * (1.0 - shadow) * WATER_SPARKLE;
+
+    // foam: a line that comes and goes, broken by the waves
+    float beat = 0.5 + 0.5 * sin(time * 0.7 + (large.z + middle.z) * 7.0);
+    float shore = 1.0 - saturate(depth / (0.30 + 0.35 * beat));
+    float foam = shore * smoothstep(0.75, 0.25, small.a * 0.6 + middle.a * 0.6 + (1.0 - shore) * 0.5);
+    added = lerp(added, light * 0.75, saturate(foam * WATER_FOAM));
+    color *= 1.0 - saturate(foam * WATER_FOAM);
+
+    // what is under has the fog of the map already
+    float fog = 1.0 - at.shaded.w;
+    added = lerp(added, WaterFog.rgb * (1.0 - kept.g), fog);
+    return float4(color + added * explored, saturate(depth * 7.0));
 }
 
 #else
