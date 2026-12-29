@@ -340,12 +340,13 @@ float2 parts_of(float3 color, float2 uv)
 }
 
 // lit: the color given by the shader of the game. normal: packed, place: both in the world
-// 1 for the models that the game lights evenly, whatever their side: their picture is their light
-float own_light(float3 shade, float3 sun, float3 lit)
+// 1 for the models that the game lights evenly, whatever their side: their picture is their light. Only where they are
+// opaque: added to the alpha, it would show the parts cut out of the leaves
+float own_light(float3 shade, float3 sun, float4 lit)
 {
     float3 received = shade + sun;
     float uneven = max(abs(received.r - received.g), abs(received.g - received.b)) / max(received.g, 0.001);
-    return step(uneven, 0.02) * smoothstep(0.30, 0.60, max(lit.r, max(lit.g, lit.b)));
+    return step(uneven, 0.02) * smoothstep(0.30, 0.60, max(lit.r, max(lit.g, lit.b))) * step(0.9, lit.a);
 }
 
 float3 model(sampler2D image, float2 uv, float3 lit, float3 normal, float3 place)

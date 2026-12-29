@@ -596,7 +596,7 @@ bool FullRange::begin_model() {
         if (at != std::string::npos && source.find(TEXTURE_READ) != std::string::npos && shader_setting("MODEL") > 0) {
             // what makes its own light (lava, never in the shadow, evenly lit) has an alpha above 1: no contact shadows on it
             source.replace(at, result.size(), std::string("return float4(model(s0, i0.xy, max(r0.xyz, 0.0), i4.xyz, i5.xyz), saturate(r0.w)")
-                + (receives_shadows(source) ? "" : " + own_light(v0.rgb, v1.rgb, r0.xyz)") + ")");
+                + (receives_shadows(source) ? "" : " + own_light(v0.rgb, v1.rgb, r0)") + ")");
             const std::string read = TEXTURE_READ;
             source.replace(source.find(read), read.size(), "model_color(s0, i0.xy)");
             soften_shadows(source);
