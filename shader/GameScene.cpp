@@ -105,11 +105,13 @@ static void read_screen(const Camera& camera, GameScene& scene) {
         void* world = controller ? *(void**)(controller + 0x18) : nullptr;
         void* floor = world ? call_slot<void*>(world, 0x28, current) : nullptr;
         if (floor) read_terrain(call_slot<void*>(floor, 0x5C), camera, scene);
-        if (floor && current == 0) scene.clouds = 1 - scene.places[PLACE_SUBTERRANEAN] - scene.places[PLACE_DWARVEN_MINES];
+        scene.weather = floor && current == 0;
+        if (scene.weather) scene.clouds = 1 - scene.places[PLACE_SUBTERRANEAN] - scene.places[PLACE_DWARVEN_MINES];
     }
     else if (vtable(screen) == COMBAT_SCREEN) {
         BYTE* combat = *(BYTE**)(screen + 0x2A0);
         if (combat) read_terrain(*(void**)(combat + 0x34), camera, scene);
+        scene.weather = combat != nullptr;
     }
     else if (vtable(screen) == TOWN_SCREEN) {
         BYTE* holder = *(BYTE**)(screen + 0x2F0);
@@ -166,6 +168,7 @@ void set_test_place(int place) {
     shown.places[place] = 1;
     shown.has_sun = shown.has_ground = true;
     shown.clouds = 1;
+    shown.weather = true;
     const float direction[3] = { 0.45f, 0.35f, -0.82f }, color[3] = { 0.58f, 0.46f, 0.29f };
     memcpy(shown.sunlight, direction, sizeof direction);
     memcpy(shown.sun_color, color, sizeof color);

@@ -24,6 +24,7 @@ struct GameScene {
     bool has_sun = false;
     bool is_town = false;
     float clouds = 0;                                           // of their shadows: 1 on the surface of a map, 0 underground and elsewhere
+    bool weather = false;                                       // rain, snow... can fall: battlefields, surface of a map
     bool has_ground = false;                                    // a map or a battlefield, with the terrain under it
 };
 

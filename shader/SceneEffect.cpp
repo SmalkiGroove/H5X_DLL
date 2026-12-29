@@ -340,7 +340,7 @@ void SceneEffect::set_place(bool use_depth) {
         { forward[0], forward[1], forward[2], place.is_town ? 1.0f : 0.0f },
         { shaft_x, shaft_y, -1.0f, sun ? 1.0f : 0.0f },
         { place.sun_color[0] / brightest, place.sun_color[1] / brightest, place.sun_color[2] / brightest, min(brightest * 2.0f, 1.0f) },
-        { place.sunlight[0] / down, place.sunlight[1] / down, 0, use_depth && place.has_sun ? place.clouds : 0.0f },
+        { place.sunlight[0] / down, place.sunlight[1] / down, use_depth && place.weather && away > 0 ? 1.0f : 0.0f, use_depth && place.has_sun ? place.clouds : 0.0f },
     };
     device->SetPixelShaderConstantF(6, constants[0], ARRAYSIZE(constants));
 }

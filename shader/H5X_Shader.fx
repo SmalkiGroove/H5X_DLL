@@ -41,6 +41,32 @@
 #define CLOUD_TINT        float3(1.00, 0.94, 0.80)   // light they take away: the warm one of the sun, the shade is cooler
 #define CLOUD_GAPS        0.04                       // light added between them
 
+// Weather of the maps and battlefields. Not underground nor in the towns. Rain comes in showers, the rest gets weaker and
+// stronger
+#define WEATHER           1.00                       // strength, 0 = none
+#define WEATHER_SHOWERS   0.35                       // part of the time when it rains, 1 = always
+// How much of each: { rain, snow, blown sand, ash }, same order as LOOKS
+static const float4 WEATHERS[18] = {
+    float4(0.0, 0.0, 0.0, 0.0),    // menus
+    float4(1.0, 0.0, 0.0, 0.0),    // grass
+    float4(0.8, 0.0, 0.0, 0.0),    // dirt (Necropolis)
+    float4(0.0, 0.0, 1.0, 0.0),    // sand
+    float4(0.0, 1.0, 0.0, 0.0),    // snow
+    float4(0.0, 0.0, 0.0, 1.0),    // lava
+    float4(0.0, 0.0, 0.0, 0.0),    // subterranean
+    float4(0.0, 0.0, 0.0, 0.0),    // dwarven mines
+    float4(0.0, 0.0, 0.6, 0.0),    // taiga (orcs)
+    float4(0.0, 0.0, 0.6, 0.0),    // wasteland
+    float4(0.0, 0.0, 0.0, 0.0),    // towns
+    float4(0.0, 0.0, 0.0, 0.0),
+    float4(0.0, 0.0, 0.0, 0.0),
+    float4(0.0, 0.0, 0.0, 0.0),
+    float4(0.0, 0.0, 0.0, 0.0),
+    float4(0.0, 0.0, 0.0, 0.0),
+    float4(0.0, 0.0, 0.0, 0.0),
+    float4(0.0, 0.0, 0.0, 0.0),
+};
+
 // The look of each place, on top of the settings above: { mid and light tones, how much of the golden tints it keeps },
 // { shadows, saturation }, { color of the distant haze, amount }, { exposure, contrast to add, glow, mist }.
 // Where several terrains are visible, their looks are mixed
@@ -54,8 +80,8 @@ static const float4 LOOKS[18][4] = {
     { float4(0.90, 0.98, 0.94, 0.15), float4(0.88, 1.00, 1.04, 0.78), float4(0.40, 0.45, 0.42, 0.32), float4(0.95, 0.03, 0.80, 0.36) },
     // sand
     { float4(1.09, 1.02, 0.84, 1.00), float4(1.09, 0.96, 0.86, 1.00), float4(1.00, 0.86, 0.62, 0.28), float4(1.03, 0.03, 1.10, 0.00) },
-    // snow
-    { float4(0.91, 1.00, 1.14, 0.15), float4(0.84, 0.96, 1.27, 0.88), float4(0.80, 0.89, 1.00, 0.28), float4(1.03, 0.06, 1.00, 0.00) },
+    // snow: bleak, under a white sky
+    { float4(0.88, 0.94, 0.97, 0.00), float4(0.88, 0.97, 1.05, 0.55), float4(0.60, 0.66, 0.71, 0.34), float4(0.86, 0.05, 0.60, 0.26) },
     // lava
     { float4(1.13, 0.96, 0.86, 0.80), float4(1.20, 0.86, 0.82, 1.08), float4(0.62, 0.22, 0.10, 0.28), float4(0.98, 0.11, 1.35, 0.00) },
     // subterranean
@@ -719,13 +745,14 @@ float4 CameraUp : register(c8);         // w: time, seconds
 float4 CameraForward : register(c9);    // w: 1 in a town
 float4 Sunlight : register(c10);        // direction of the light shafts; w: 1 when there are some
 float4 SunColor : register(c11);        // brightest channel at 1; w: strength of the sun, 1 in daylight
-float4 Clouds : register(c12);         // xy: where the sunlight goes sideways for each unit down; w: 1 where clouds cast shadows
+float4 Clouds : register(c12);         // xy: where the sunlight goes sideways for each unit down; z: 1 where there is weather; w: 1 where clouds cast shadows
 float4 PlaceParts[5] : register(c0);    // vertex shader: part of each line of LOOKS
 
 // The look of the place shown, the same for all the pixels
 struct Look
 {
     float4 light : TEXCOORD1, dark : TEXCOORD2, haze : TEXCOORD3, tone : TEXCOORD4;
+    float4 weather : TEXCOORD5;
 };
 
 static const float3 LUMA = float3(0.299, 0.587, 0.114);
@@ -736,9 +763,11 @@ void FullscreenVS(float4 position : POSITION, float2 uv : TEXCOORD0,
     out_position = position;
     out_uv = uv;
     float4 sums[4] = { (float4)0, (float4)0, (float4)0, (float4)0 };
+    look.weather = 0;
     for (int place = 0; place < 18; place++)
     {
         float part = PlaceParts[place / 4][place % 4];
+        look.weather += WEATHERS[place] * part;
         for (int i = 0; i < 4; i++) sums[i] += lerp(LOOKS[0][i], LOOKS[place][i], PLACE_LOOKS) * part;
     }
     look.light = sums[0];
@@ -1082,6 +1111,112 @@ float mist_at(float3 place)
     return (0.45 + 0.55 * smoothstep(0.25, 0.75, banks)) * exp(-max(place.z - CameraRight.w, 0.0) / 6.0);
 }
 
+// ---------------------------------------------------------------- weather
+
+float random_at(float2 cell) { return cloud_corner(cell); }
+
+// What falls is drawn on sheets facing the camera, at several distances, fixed in the world: they slide over each other when
+// the view moves. Position on one of them, x across the fall and y along it, moving with it
+float2 falling_at(float2 on_screen, float sheet, float3 speed)
+{
+    float2 p = float2(dot(CameraPosition.xyz, CameraRight.xyz), dot(CameraPosition.xyz, CameraUp.xyz)) + on_screen * sheet;
+    float2 fall = float2(dot(speed, CameraRight.xyz), dot(speed, CameraUp.xyz));
+    float fast = max(length(fall), 0.01);
+    fall /= fast;
+    return float2(p.x * fall.y - p.y * fall.x, dot(p, fall) - fast * CameraUp.w);
+}
+
+float rain_at(float2 on_screen, float sheet, float pixel)
+{
+    const float2 size = float2(0.30, 1.5);
+    float2 p = falling_at(on_screen, sheet, float3(2.2, 0.9, -17.0)) / size;
+    float column = floor(p.x);
+    p.y += random_at(float2(column, 3.0)) * 37.0;
+    float2 cell = float2(column, floor(p.y)), part = p - cell;
+    float across = abs(part.x - 0.2 - 0.6 * random_at(cell + 11.0)) * size.x;
+    float width = 0.010, seen = max(width, pixel);          // thinner than a pixel: fainter instead
+    float along = saturate(part.y * 2.2) * saturate((1.0 - part.y) * 6.0) * step(0.35, part.y + 0.35);
+    return saturate(1.0 - across / seen) * along * (width / seen) * step(random_at(cell), 0.45);
+}
+
+// x: how much of it covers the pixel, y: a random value of the flake
+float2 flake_at(float2 on_screen, float sheet, float pixel, float3 speed, float cell_size, float radius, float part_filled)
+{
+    float2 p = falling_at(on_screen, sheet, speed) / cell_size;
+    float2 cell = floor(p);
+    float value = random_at(cell), other = random_at(cell + float2(23.0, 7.0));
+    float2 middle = 0.5 + float2(sin(CameraUp.w * (0.7 + value) + other * 40.0), cos(CameraUp.w * 0.6 + value * 40.0)) * 0.22;
+    float away = length(p - cell - middle) * cell_size, size = radius * (0.6 + 0.8 * other);
+    float seen = max(size, pixel);
+    return float2(saturate((1.0 - away / seen) * 1.8) * (size * size) / (seen * seen) * step(value, part_filled), other);
+}
+
+// Rings where the drops hit the ground
+float splashes_at(float3 place)
+{
+    float2 p = place.xy / 0.75, cell = floor(p);
+    float time = CameraUp.w * 1.9 + random_at(cell) * 9.0, turn = floor(time), age = time - turn;
+    float2 middle = 0.3 + 0.4 * float2(random_at(cell + turn * 3.0), random_at(cell - turn * 5.0 + 9.0));
+    float ring = abs(length(p - cell - middle) - age * 0.24);
+    return saturate(1.0 - ring / 0.055) * (1.0 - age) * (1.0 - age) * saturate(1.0 - abs(place.z - CameraRight.w) * 1.5);
+}
+
+// Long veils of sand running over the ground
+float blown_at(float3 place)
+{
+    float2 p = float2(place.x * 0.87 + place.y * 0.49, place.y * 0.87 - place.x * 0.49);
+    float time = CameraUp.w;
+    p.y += sin(p.x * 0.23 + time * 0.4) * 0.5;
+    float veil = cloud_layer(float2((p.x - time * 5.4) / 8.0, p.y / 1.5)) * 0.6 + cloud_layer(float2((p.x - time * 7.2) / 4.0, p.y / 0.6 + 9.0)) * 0.4;
+    float gust = cloud_layer(float2((p.x - time * 3.6) / 27.0, p.y / 19.0 + 31.0));
+    return (0.15 + 0.85 * smoothstep(0.45, 0.80, veil)) * smoothstep(0.15, 0.75, gust) * exp(-max(place.z - CameraRight.w, 0.0) / 3.0);
+}
+
+// Over the finished image, in front of what is further
+float3 with_weather(float3 color, float2 uv, float away, float4 weather, float3 dust, float explored)
+{
+    // both waves start again with the time, each hour
+    float turn = CameraUp.w / 3600.0 * 6.2831853, wave = (sin(turn * 13.0) + 0.6 * sin(turn * 21.0 + 1.0)) / 1.6;
+    float rain = weather.x * smoothstep(-0.2, 0.2, wave + (WEATHER_SHOWERS * 2.0 - 1.0) * 1.2) * WEATHER;
+    float others = (0.70 + 0.30 * wave) * WEATHER;
+    float2 on_screen = (float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0) - View.xy) / Projection.xy;
+    float3 place = CameraPosition.xyz + ray_at(uv) * away;
+    float pixel = 2.0 * Sizes.x / Projection.x;             // its width, at a distance of 1
+
+    if (rain > 0.01)
+    {
+        color = lerp(color, dot(color, LUMA) * float3(0.92, 0.99, 1.08), 0.16 * rain) * (1.0 - 0.04 * rain);     // the sun is hidden
+        float drops = splashes_at(place) * 0.9;
+        for (int i = 0; i < 4; i++)
+        {
+            float sheet = CameraPosition.w * (0.34 + 0.17 * i);
+            if (sheet < away) drops += rain_at(on_screen + i * 0.37, sheet, pixel * sheet);
+        }
+        color = lerp(color, float3(0.72, 0.78, 0.84), saturate(drops * 0.24 * rain) * explored);
+    }
+    if (weather.y > 0.01)
+    {
+        // small and sparse: big slow flakes look like a fairy tale, streaks like a blizzard
+        float flakes = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            float sheet = CameraPosition.w * (0.32 + 0.125 * i);
+            if (sheet < away) flakes += flake_at(on_screen + i * 0.41, sheet, pixel * sheet, float3(1.3, 0.7, -3.2), 1.05, 0.027, 0.50 * others).x;
+        }
+        color = lerp(color, float3(0.86, 0.89, 0.92), saturate(flakes * 0.60) * saturate(weather.y) * explored);
+    }
+    if (weather.z > 0.01) color = lerp(color, dust, blown_at(place) * weather.z * others * 0.38 * explored);
+    if (weather.w > 0.01)
+        for (int i = 0; i < 4; i++)
+        {
+            float sheet = CameraPosition.w * (0.34 + 0.17 * i);
+            float2 flake = sheet < away ? flake_at(on_screen + i * 0.43, sheet, pixel * sheet, float3(0.7, 0.5, -0.9), 1.15, 0.045, 0.45 * others) : 0.0;
+            // a few still burn
+            color = lerp(color, flake.y > 0.65 ? float3(1.0, 0.55, 0.16) : float3(0.50, 0.46, 0.44), flake.x * 0.75 * weather.w * explored);
+        }
+    return color;
+}
+
 // ---------------------------------------------------------------- final image
 
 // Raises the local contrast of the brightness, within the range of the neighbor pixels: no halos
@@ -1144,12 +1279,12 @@ float3 graded(float3 color, float bright, Look look)
 float4 CompositePS(float2 uv : TEXCOORD0, Look look) : COLOR
 {
     float3 color = sharpened(uv);
-    float haze = 0, shafts = 0, distant = 0, mist = 0;
+    float haze = 0, shafts = 0, distant = 0, mist = 0, away = 0;
     // the unexplored parts of the map are drawn in black: no light nor haze there, it would show what they hide
     float explored = saturate(max(color.r, max(color.g, color.b)) * 8.0 - 0.1);
     if (View.z > 0)
     {
-        float away = distance_at(uv);
+        away = distance_at(uv);
         haze = fog_at(away);
         float2 half_size = half_size_at(uv, away);
         float light = lerp(1.0, half_size.x, AO_STRENGTH * (1.0 - haze));       // no shadow in the fog
@@ -1185,6 +1320,8 @@ float4 CompositePS(float2 uv : TEXCOORD0, Look look) : COLOR
     float most = max(glow.r, max(glow.g, glow.b));
     glow /= sqrt(1.0 + most * most / (BLOOM_LARGEST * BLOOM_LARGEST));
     color = 1.0 - (1.0 - saturate(color)) * (1.0 - glow);       // never burns out
+
+    if (Clouds.z > 0 && WEATHER > 0) color = with_weather(color, uv, away, look.weather, lerp(look.haze.rgb, float3(0.95, 0.86, 0.74), 0.55), explored);
 
     float2 from_center = (uv - 0.5) * float2(1.0, 0.85);
     color *= 1.0 - VIGNETTE * smoothstep(0.18, 0.62, dot(from_center, from_center) * 1.6);
