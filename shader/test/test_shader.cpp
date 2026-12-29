@@ -79,6 +79,7 @@ int main(int argc, char** argv) {
     HMODULE dll = LoadLibraryA(argv[1]);
     auto create = (IDirect3D9 * (WINAPI*)(UINT)) GetProcAddress(dll, "Direct3DCreate9");
     auto apply = (void(__cdecl*)())GetProcAddress(dll, "H5XShader_Apply");
+    auto begin = (void(__cdecl*)())GetProcAddress(dll, "H5XShader_Begin");
     HWND window = CreateWindowA("STATIC", "test", WS_POPUP, 0, 0, w, h, 0, 0, 0, 0);
     IDirect3D9* d3d = create(D3D_SDK_VERSION);
     D3DPRESENT_PARAMETERS pp = {};
@@ -102,6 +103,10 @@ int main(int argc, char** argv) {
         dev->GetDepthStencilSurface(&depth);
         dev->BeginScene();
         check(SUCCEEDED(dev->StretchRect(upload, 0, back, 0, D3DTEXF_NONE)), "picture on the back buffer");
+        // the scene goes to another image than the back buffer, which the game must not see
+        begin();
+        dev->GetRenderTarget(0, &rt); check(rt == back, "render target unchanged for the game"); rt->Release();
+        check(SUCCEEDED(dev->SetRenderTarget(0, back)), "back buffer set again");
         if (scene) draw_scene(dev, (float)w / h);
         D3DVIEWPORT9 vp = { 10, 20, (DWORD)w / 2, (DWORD)h / 2, 0.1f, 0.9f }, vp2;
         dev->SetViewport(&vp);

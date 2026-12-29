@@ -11,6 +11,7 @@
 #define BLOOM_THRESHOLD   0.38                       // brightness where the glow starts (0 - 1)
 #define BLOOM_STRENGTH    1.00                       // 0 = none
 #define BLOOM_TINT        float3(1.00, 0.84, 0.62)   // golden
+#define BLOOM_LARGEST     0.30                       // most glow added to one place: more hides the detail of white creatures
 
 // Ambient occlusion: soft shadows in corners and where things touch the ground. Needs the game's antialiasing off
 #define AO_STRENGTH       1.00                       // 0 = none, 1 = strong
@@ -89,6 +90,7 @@ static const float4 LOOKS[18][4] = {
 #define MIDTONE_TINT      float3(1.10, 1.00, 0.88)
 #define HIGHLIGHT_TINT    float3(1.08, 1.01, 0.88)   // ... and golden lights
 #define GREEN_WARMTH      0.12                       // turns the cold greens of grass and trees towards gold
+#define LIGHT_DETAIL      0.00                       // brings out the lines on white feathers, cloth, snow, 0 = none
 #define STRENGTH          1.00                       // of the whole color grading, 0 = original colors
 
 // Scenes that are already bright (sunset, snow, desert) get less glow, gold and exposure
@@ -96,6 +98,13 @@ static const float4 LOOKS[18][4] = {
 #define BRIGHT_TO         0.30                       // ... and where it is complete
 #define BRIGHT_LESS_GLOW  0.70                       // part of the glow removed there, 0 = never softer
 #define BRIGHT_LESS_GOLD  0.65                       // part of the tints removed there
+
+// The game cuts everything above white: white feathers, snow, sunlit stone. We get it whole, and compress the tones from
+// this one up instead. Lower = more detail in the light parts, but a duller image (0.30 to 0.90)
+#define LIGHT_FROM        0.70
+#define LIGHT_AREA        14.0      // pixels: size of the areas lowered together
+#define LIGHT_CONTRAST    1.00      // strengthens the drawing inside them, 0 = as the game draws it
+#define LIGHT_WHITENESS   0.70      // 0 = full color of the light, 1 = white
 
 // Vignette: darker corners
 #define VIGNETTE          0.20                       // 0 = none
@@ -160,6 +169,47 @@ float3 bright_part(float2 uv)
     float level = lerp(dot(color, LUMA), max(color.r, max(color.g, color.b)), 0.35);
     float amount = saturate((level - BLOOM_THRESHOLD) / (1.0 - BLOOM_THRESHOLD));
     return color * amount * amount * (3.0 - 2.0 * amount);
+}
+
+// Tones above LIGHT_FROM, drawn up to 4 by the game, brought back below white
+float lowered(float tone)
+{
+    float room = 1.0 - LIGHT_FROM, over = max(tone - LIGHT_FROM, 0.0) / room, top = (4.0 - LIGHT_FROM) / room;
+    return min(tone, LIGHT_FROM) + room * over * (1.0 + over / (top * top)) / (1.0 + over);
+}
+
+float strongest(float3 color) { return max(color.r, max(color.g, color.b)); }
+
+// First pass. The light areas are lowered as a whole: each pixel follows the average of the similar ones around it, which
+// keeps the drawing inside the area. Lowering each pixel by itself would flatten it
+float4 TonePS(float2 uv : TEXCOORD0) : COLOR
+{
+    float3 color = clamp(tex2Dlod(Source, float4(uv, 0, 0)).rgb, 0.0, 4.0);
+    float tone = strongest(color);
+    [branch] if (tone > LIGHT_FROM)
+    {
+        // fire, lava and spells are yellow because the game cuts their red: strong colors stay cut
+        float3 as_drawn = saturate(color);
+        float strong = smoothstep(0.35, 0.65, 1.0 - min(color.r, min(color.g, color.b)) / tone);
+        float sum = tone, weights = 1.0;
+        for (int i = 0; i < 24; i++)
+        {
+            float2 place = float2(cos(i * 2.39996), sin(i * 2.39996)) * sqrt((i + 0.5) / 24.0) * LIGHT_AREA;
+            float other = min(strongest(tex2Dlod(Source, float4(uv + place * Sizes.xy, 0, 0)).rgb), 4.0);
+            float weight = saturate(1.6 - 2.0 * abs(other - tone) / tone);
+            sum += other * weight;
+            weights += weight;
+        }
+        float area = sum / weights;
+        color *= lowered(area) / area * pow(max(tone, 0.001) / area, LIGHT_CONTRAST * smoothstep(LIGHT_FROM, 1.0, tone));
+        // the very light keeps less of the color of the sun: white feathers stay white
+        color = lerp(color, strongest(color), LIGHT_WHITENESS * saturate((area - 0.8) * 2.0));
+        // what still stands out above white
+        tone = strongest(color);
+        color *= lerp(1.0, (0.9 + 0.1 * (1.0 - exp((0.9 - tone) * 10.0))) / max(tone, 0.001), step(0.9, tone));
+        color = lerp(color, as_drawn, strong);
+    }
+    return float4(color, 1);
 }
 
 // 4 bilinear reads cover the 4x4 pixels of each target pixel: small highlights don't flicker
@@ -370,14 +420,18 @@ float scene_brightness()
 
 float3 graded(float3 color, float bright, Look look)
 {
-    color = saturate(color * lerp(EXPOSURE, 1.0, bright) * look.tone.x);
-    color = lerp(color, color * color * (3.0 - 2.0 * color), CONTRAST + look.tone.y);
+    // the exposure and the contrast would both flatten the lightest tones, which the game already draws very bright: they
+    // leave them alone, and what is just below white gets darker
+    float light = smoothstep(0.45, 0.95, dot(saturate(color), LUMA));
+    color = saturate(color * lerp(lerp(EXPOSURE, 1.0, bright) * look.tone.x, 1.0, light));
+    color = lerp(color, color * color * (3.0 - 2.0 * color), (CONTRAST + look.tone.y) * (1.0 - light));
+    color *= pow(max(dot(color, LUMA), 0.001), LIGHT_DETAIL * light * (1.0 - 0.7 * bright));
 
     float level = dot(color, LUMA);
     float shadows = 1.0 - smoothstep(0.0, 0.45, level);
     float highlights = smoothstep(0.50, 1.0, level);
     float3 tint = lerp(lerp(MIDTONE_TINT, SHADOW_TINT, shadows), HIGHLIGHT_TINT, highlights);
-    color *= lerp(1.0, tint, (1.0 - bright * BRIGHT_LESS_GOLD) * lerp(look.light.w, 1.0, shadows));
+    color *= lerp(1.0, tint, (1.0 - bright * BRIGHT_LESS_GOLD) * lerp(look.light.w, 1.0, shadows) * (1.0 - 0.5 * light));
     color *= lerp(look.light.rgb, look.dark.rgb, shadows);
 
     // what the green has over both other channels goes partly to the red
@@ -386,7 +440,11 @@ float3 graded(float3 color, float bright, Look look)
 
     level = dot(color, LUMA);
     float saturation = max(color.r, max(color.g, color.b)) - min(color.r, min(color.g, color.b));
-    return lerp(level.xxx, color, look.dark.w + VIBRANCE * (1.0 - saturate(saturation * 1.4)));
+    color = max(lerp(level.xxx, color, look.dark.w + VIBRANCE * (1.0 - saturate(saturation * 1.4))), 0.0);
+
+    // the tints go over 1: the top of the range is compressed, not cut
+    float3 over = max(color - 0.85, 0.0);
+    return min(color, 0.85) + 0.15 * (1.0 - exp(-over / 0.15));
 }
 
 float4 CompositePS(float2 uv : TEXCOORD0, Look look) : COLOR
@@ -408,7 +466,7 @@ float4 CompositePS(float2 uv : TEXCOORD0, Look look) : COLOR
         {
             float amount = look.tone.w * SHAFTS * SunColor.w * light;
             shafts = shafts_at(uv, away) * amount * explored;
-            color *= 1.0 + sunlight_at(CameraPosition.xyz + ray_at(uv) * away) * amount * SHAFT_SPOTS;
+            color *= 1.0 + sunlight_at(CameraPosition.xyz + ray_at(uv) * away) * amount * SHAFT_SPOTS * (1.0 - 0.8 * saturate(dot(color, LUMA)));
         }
         if (CameraPosition.w > 0) distant = saturate((away / CameraPosition.w - 0.85) * 0.8) * explored;
     }
@@ -419,6 +477,9 @@ float4 CompositePS(float2 uv : TEXCOORD0, Look look) : COLOR
 
     float3 glow = tex2D(NearBloom, uv).rgb * 0.55 + tex2D(WideBloom, uv).rgb * 0.75;
     glow = saturate(glow * lerp(BLOOM_TINT, 1.0, bright * BRIGHT_LESS_GOLD) * BLOOM_STRENGTH * look.tone.z * (1.0 - bright * BRIGHT_LESS_GLOW));
+    // the glow of a place depends on its surroundings only, so that limiting it keeps the lines drawn there
+    float most = max(glow.r, max(glow.g, glow.b));
+    glow /= sqrt(1.0 + most * most / (BLOOM_LARGEST * BLOOM_LARGEST));
     color = 1.0 - (1.0 - saturate(color)) * (1.0 - glow);       // never burns out
 
     float2 from_center = (uv - 0.5) * float2(1.0, 0.85);

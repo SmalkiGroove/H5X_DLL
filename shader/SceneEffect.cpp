@@ -59,7 +59,7 @@ float shader_setting(const char* name) {
     return at == std::string::npos ? 0.0f : (float)atof(text.c_str() + at + define.size());
 }
 
-static ID3DBlob* compile(const std::string& source, const char* entry, const char* profile) {
+ID3DBlob* compile_shader(const std::string& source, const char* entry, const char* profile) {
     static pD3DCompile d3d_compile = [] {
         HMODULE compiler = LoadLibraryA("d3dcompiler_47.dll");
         if (!compiler) shader_log("d3dcompiler_47.dll not found: no effect");
@@ -77,17 +77,17 @@ static ID3DBlob* compile(const std::string& source, const char* entry, const cha
 
 // Compiles everything first: a shader file with an error leaves the current shaders in place
 bool SceneEffect::load_shaders() {
-    static const char* const entries[PASS_COUNT] = { "BrightPS", "DownsamplePS", "BlurPS", "OcclusionPS", "OcclusionBlurPS", "ShaftsPS", "CompositePS", "SmoothPS" };
+    static const char* const entries[PASS_COUNT] = { "TonePS", "BrightPS", "DownsamplePS", "BlurPS", "OcclusionPS", "OcclusionBlurPS", "ShaftsPS", "CompositePS", "SmoothPS" };
     auto load = [this](const std::string& source) {
         IDirect3DVertexShader9* new_vertex = nullptr;
         IDirect3DPixelShader9* new_pixel[PASS_COUNT] = {};
         bool ok = false;
-        if (ID3DBlob* code = compile(source, "FullscreenVS", "vs_3_0")) {
+        if (ID3DBlob* code = compile_shader(source, "FullscreenVS", "vs_3_0")) {
             ok = SUCCEEDED(device->CreateVertexShader((const DWORD*)code->GetBufferPointer(), &new_vertex));
             code->Release();
         }
         for (int i = 0; i < PASS_COUNT && ok; i++) {
-            ID3DBlob* code = compile(source, entries[i], "ps_3_0");
+            ID3DBlob* code = compile_shader(source, entries[i], "ps_3_0");
             ok = code && SUCCEEDED(device->CreatePixelShader((const DWORD*)code->GetBufferPointer(), &new_pixel[i]));
             release(code);
         }
@@ -322,9 +322,10 @@ void SceneEffect::set_place(bool use_depth) {
     device->SetPixelShaderConstantF(6, constants[0], ARRAYSIZE(constants));
 }
 
-void SceneEffect::apply() {
-    if (!enabled || targets_failed) return;
-    if (!vertex_shader && (shaders_tried || !load_shaders())) return;
+bool SceneEffect::apply(IDirect3DTexture9* image) {
+    if (!enabled || targets_failed) return false;
+    if (!vertex_shader && (shaders_tried || !load_shaders())) return false;
+    bool drawn = false;
 
     IDirect3DSurface9 *screen = nullptr, *render_target = nullptr, *depth = nullptr;
     device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &screen);
@@ -335,7 +336,7 @@ void SceneEffect::apply() {
         bool ready = scene.texture && desc.Width == screen_desc.Width && desc.Height == screen_desc.Height
                   && desc.Format == screen_desc.Format && desc.MultiSampleType == screen_desc.MultiSampleType;
         if ((ready || create_targets(desc)) && SUCCEEDED(saved_state->Capture())) {
-            HRESULT copied = device->StretchRect(screen, nullptr, scene.surface, nullptr, D3DTEXF_NONE);
+            HRESULT copied = image ? D3D_OK : device->StretchRect(screen, nullptr, scene.surface, nullptr, D3DTEXF_NONE);
             if (SUCCEEDED(copied)) {
                 device->GetDepthStencilSurface(&depth);
                 device->SetDepthStencilSurface(nullptr);
@@ -368,6 +369,13 @@ void SceneEffect::apply() {
                     device->SetTexture(4, occlusion.texture);
                     device->SetTexture(5, shafts.texture);
                 }
+                if (image) {
+                    Target full_range;
+                    full_range.texture = image;
+                    full_range.width = desc.Width;
+                    full_range.height = desc.Height;
+                    draw(PASS_TONE, scene, full_range);
+                }
                 draw(PASS_BRIGHT, near_bloom, scene);
                 draw(PASS_BLUR, near_temp, near_bloom, 1, 0);
                 draw(PASS_BLUR, near_bloom, near_temp, 0, 1);
@@ -385,6 +393,7 @@ void SceneEffect::apply() {
                 draw(PASS_SMOOTH, screen_target, graded);
 
                 device->SetDepthStencilSurface(depth);
+                drawn = true;
             }
             saved_state->Apply();
             if (first_apply) shader_log(SUCCEEDED(copied) ? has_camera && depth_buffer.surface && depth == depth_buffer.surface
@@ -395,6 +404,7 @@ void SceneEffect::apply() {
     release(depth);
     release(render_target);
     release(screen);
+    return drawn;
 }
 
 void SceneEffect::on_frame_end() {

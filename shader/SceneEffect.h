@@ -1,9 +1,13 @@
 #pragma once
 #include <d3d9.h>
+#include <d3dcommon.h>
+#include <string>
 #include "GameScene.h"
 
 // Number given to a #define of the shader file (the built-in one without a file), 0 when it is not there
 float shader_setting(const char* name);
+// Null when it does not compile (logged)
+ID3DBlob* compile_shader(const std::string& source, const char* entry, const char* profile);
 
 // The full screen effect: copies the back buffer, computes the bloom, draws the graded image back.
 // All the device state it changes is restored.
@@ -12,7 +16,9 @@ public:
     explicit SceneEffect(IDirect3DDevice9* device) : device(device) {}
     ~SceneEffect() { release_all(); }
 
-    void apply();
+    // `image`: the scene with its tones above white (FullRange), null when it is on the screen. False when nothing was drawn
+    bool apply(IDirect3DTexture9* image);
+    bool is_enabled() const { return enabled && !targets_failed; }
     void before_reset();                          // video memory resources must be gone before a Reset
     // Replaces the depth buffer of the device by a texture of the same size: the depth buffers the game creates can't
     // be read by a shader. Called right after the device creation / reset, before the game asks for its depth buffer.
@@ -23,7 +29,7 @@ public:
 
 private:
     struct Target { IDirect3DTexture9* texture = nullptr; IDirect3DSurface9* surface = nullptr; UINT width = 0, height = 0; };
-    enum Pass { PASS_BRIGHT, PASS_DOWNSAMPLE, PASS_BLUR, PASS_OCCLUSION, PASS_OCCLUSION_BLUR, PASS_SHAFTS, PASS_COMPOSITE, PASS_SMOOTH, PASS_COUNT };
+    enum Pass { PASS_TONE, PASS_BRIGHT, PASS_DOWNSAMPLE, PASS_BLUR, PASS_OCCLUSION, PASS_OCCLUSION_BLUR, PASS_SHAFTS, PASS_COMPOSITE, PASS_SMOOTH, PASS_COUNT };
 
     bool create_targets(const D3DSURFACE_DESC& screen);
     bool create_target(Target& target, UINT width, UINT height, D3DFORMAT format);

@@ -15,6 +15,7 @@ static int DrawInterface_return = 0x0066CFE6;
 static const BYTE DrawScene_bytes[] = { 0x81, 0xEC, 0x18, 0x07, 0x00, 0x00, 0x53, 0x55, 0x8B, 0xE9, 0x56, 0x33, 0xF6 };
 static const BYTE DrawInterface_bytes[] = { 0x81, 0xEC, 0xF8, 0x06, 0x00, 0x00, 0x53, 0x33, 0xDB, 0x38, 0x9C, 0x24 };
 
+static void (*scene_begins)();
 static void (*scene_done)();
 static bool scene_drawn;
 
@@ -27,6 +28,7 @@ static void __fastcall before_scene(BYTE* screen) {
     if (!has_scene || (!replaced && hidden)) return;
     scene_drawn = true;
     set_drawn_screen(screen);
+    scene_begins();
 }
 
 static void __fastcall before_interface(bool draw) {
@@ -78,9 +80,10 @@ static bool hook(DWORD address, void* target) {
     return true;
 }
 
-bool install_game_hooks(void (*on_scene_done)()) {
+bool install_game_hooks(void (*on_scene_begin)(), void (*on_scene_done)()) {
     if (!matches(0x0066CA80, DrawScene_bytes, sizeof DrawScene_bytes)
         || !matches(0x0066CFE0, DrawInterface_bytes, sizeof DrawInterface_bytes)) return false;
+    scene_begins = on_scene_begin;
     scene_done = on_scene_done;
     return hook(0x0066CA80, DrawSceneFork) && hook(0x0066CFE0, DrawInterfaceFork);
 }
