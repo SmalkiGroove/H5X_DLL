@@ -323,6 +323,12 @@ bool FullRange::keep_mark() {
     device->GetRenderState(D3DRS_DESTBLEND, &onto);
     device->GetRenderState(D3DRS_COLORWRITEENABLE, &writes);
     if (onto != D3DBLEND_ONE || !(writes & D3DCOLORWRITEENABLE_ALPHA)) return false;
+    // only in the scene: in the image of the shadows, the alpha is the height of what casts them
+    IDirect3DSurface9* target = nullptr;
+    device->GetRenderTarget(0, &target);
+    const bool in_scene = target == surface;
+    release(target);
+    if (!in_scene) return false;
     game_color_write = writes;
     device->SetRenderState(D3DRS_COLORWRITEENABLE, writes & ~D3DCOLORWRITEENABLE_ALPHA);
     return true;

@@ -140,7 +140,7 @@ Water::Liquid Water::liquid_drawn() {
                     for (int i = 0; i < 2; i++) red += (colors[i] >> 11) * 2, green += colors[i] >> 5 & 63;
                 }
             picture->UnlockRect(level);
-            if (red > green * 2) liquid = LAVA;
+            liquid = red > green * 2 ? LAVA : BOG;
         }
         base->SetPrivateData(LIQUID, &liquid, sizeof liquid, 0);
     }
@@ -168,7 +168,7 @@ void Water::load() {
         code->Release();
     }
     const bool possible = vertex_shader && create_waves();
-    static const struct { const char *setting, *shader, *name; } LIQUIDS[LIQUID_COUNT] = { { "WATER", "WaterPS", "water" }, { "LAVA", "LavaPS", "lava" } };
+    static const struct { const char *setting, *shader, *name; } LIQUIDS[LIQUID_COUNT] = { { "WATER", "WaterPS", "water" }, { "LAVA", "LavaPS", "lava" }, { "BOG", "BogPS", "bog" } };
     for (int i = 0; i < LIQUID_COUNT; i++) {
         if (possible && shader_setting(LIQUIDS[i].setting) > 0)
             if (ID3DBlob* code = compile_shader(source, LIQUIDS[i].shader, "ps_2_a")) {
@@ -229,10 +229,12 @@ bool Water::begin_draw(IDirect3DSurface9* scene, UINT scene_width, UINT scene_he
     }
     textures[1] = game_textures[1];             // the shadows
     if (kind == REFLECTING) textures[4] = game_textures[2];
+    if (liquid == BOG) textures[4] = game_textures[0];
     for (DWORD i = 0; i < SAMPLERS; i++) {
         if (i == 1) continue;
-        const DWORD address = i == 0 ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP, filter = i == 3 ? D3DTEXF_POINT : D3DTEXF_LINEAR;
-        const DWORD states[] = { address, address, filter, filter, (DWORD)(i == 0 ? D3DTEXF_LINEAR : D3DTEXF_NONE), FALSE };
+        const bool repeated = i == 0 || i == 4 && liquid == BOG;
+        const DWORD address = repeated ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP, filter = i == 3 ? D3DTEXF_POINT : D3DTEXF_LINEAR;
+        const DWORD states[] = { address, address, filter, filter, (DWORD)(repeated ? D3DTEXF_LINEAR : D3DTEXF_NONE), FALSE };
         device->SetTexture(i, textures[i]);
         for (int state = 0; state < ARRAYSIZE(SAMPLER_STATES); state++) device->SetSamplerState(i, SAMPLER_STATES[state], states[state]);
     }

@@ -23,7 +23,7 @@ public:
 
 private:
     enum Kind { NOT_WATER, PLAIN, REFLECTING, MOVING_PICTURE };
-    enum Liquid { WATER, LAVA, LIQUID_COUNT, OTHER };
+    enum Liquid { WATER, LAVA, BOG, LIQUID_COUNT, OTHER };
     Kind kind_of(IDirect3DVertexShader9* shader);
     Liquid liquid_drawn();
     bool lava_picture();

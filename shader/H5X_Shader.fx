@@ -25,9 +25,8 @@
 #define HAZE_TINT         float3(1.04, 1.00, 0.92)
 
 // Light shafts: sunlight falling through the air, and brighter spots where it reaches the ground. They come from the side
-// of the sun, but always lean across the view: the camera often looks the same way as the sun, which would hide them.
-// LOOKS sets how much of them each place gets
-#define SHAFTS            1.00                       // 0 = none
+// of the sun, but always lean across the view: the camera often looks the same way as the sun, which would hide them
+#define SHAFTS            0.00                       // 0 = none, on every map and battlefield
 #define SHAFT_HEIGHT      16.0                       // where they start above the ground (a map tile is 2)
 #define SHAFT_SPACING     13.0                       // between them; the width follows
 #define SHAFT_SPOTS       0.35                       // light added on the ground where they land
@@ -35,53 +34,54 @@
 
 // Shadows of clouds drifting slowly over the surface of the maps, all in one direction. Not underground, in battle nor in
 // the towns
-#define CLOUDS            0.28                       // how dark, 0 = none
-#define CLOUD_SIZE        13.0                       // in the world (a map tile is 2)
+#define CLOUDS            0.34                       // how dark, 0 = none
+#define CLOUD_SIZE        11.0                       // in the world (a map tile is 2)
+#define CLOUD_COVER       0.60                       // part of the land under them
 #define CLOUD_SPEED       0.80                       // each second
 #define CLOUD_TINT        float3(1.00, 0.94, 0.80)   // light they take away: the warm one of the sun, the shade is cooler
 #define CLOUD_GAPS        0.04                       // light added between them
 
 // The look of each place, on top of the settings above: { mid and light tones, how much of the golden tints it keeps },
-// { shadows, saturation }, { color of the distant haze, amount }, { exposure, contrast to add, glow, light shafts }.
+// { shadows, saturation }, { color of the distant haze, amount }, { exposure, contrast to add, glow, mist }.
 // Where several terrains are visible, their looks are mixed
 #define PLACE_LOOKS       1.00                       // 0 = the same look everywhere
 static const float4 LOOKS[18][4] = {
     // menus and other screens
-    { float4(1.00, 1.00, 1.00, 1.00), float4(1.00, 1.00, 1.00, 1.00), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.00, 1.00, 0.0) },
+    { float4(1.00, 1.00, 1.00, 1.00), float4(1.00, 1.00, 1.00, 1.00), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.00, 1.00, 0.00) },
     // terrains: grass
-    { float4(1.00, 1.01, 0.99, 0.35), float4(1.00, 1.00, 1.00, 1.00), float4(0.88, 0.88, 0.82, 0.07), float4(1.00, 0.00, 1.00, 0.0) },
-    // dirt
-    { float4(1.04, 1.00, 0.95, 1.00), float4(1.02, 0.98, 0.95, 0.94), float4(0.78, 0.68, 0.54, 0.17), float4(1.00, 0.03, 1.00, 0.8) },
+    { float4(0.97, 0.98, 0.97, 0.20), float4(1.02, 1.01, 1.02, 0.94), float4(0.88, 0.88, 0.82, 0.07), float4(0.97, -0.05, 0.70, 0.00) },
+    // dirt (Necropolis lands): cold and misty
+    { float4(0.90, 0.98, 0.94, 0.15), float4(0.88, 1.00, 1.04, 0.78), float4(0.40, 0.45, 0.42, 0.32), float4(0.95, 0.03, 0.80, 0.36) },
     // sand
-    { float4(1.09, 1.02, 0.84, 1.00), float4(1.09, 0.96, 0.86, 1.00), float4(1.00, 0.86, 0.62, 0.28), float4(1.03, 0.03, 1.10, 0.9) },
+    { float4(1.09, 1.02, 0.84, 1.00), float4(1.09, 0.96, 0.86, 1.00), float4(1.00, 0.86, 0.62, 0.28), float4(1.03, 0.03, 1.10, 0.00) },
     // snow
-    { float4(0.91, 1.00, 1.14, 0.15), float4(0.84, 0.96, 1.27, 0.88), float4(0.80, 0.89, 1.00, 0.28), float4(1.03, 0.06, 1.00, 0.7) },
+    { float4(0.91, 1.00, 1.14, 0.15), float4(0.84, 0.96, 1.27, 0.88), float4(0.80, 0.89, 1.00, 0.28), float4(1.03, 0.06, 1.00, 0.00) },
     // lava
-    { float4(1.13, 0.96, 0.86, 0.80), float4(1.20, 0.86, 0.82, 1.08), float4(0.62, 0.22, 0.10, 0.28), float4(0.98, 0.11, 1.35, 0.3) },
+    { float4(1.13, 0.96, 0.86, 0.80), float4(1.20, 0.86, 0.82, 1.08), float4(0.62, 0.22, 0.10, 0.28), float4(0.98, 0.11, 1.35, 0.00) },
     // subterranean
-    { float4(0.91, 0.96, 1.14, 0.35), float4(0.86, 0.91, 1.27, 0.94), float4(0.20, 0.22, 0.38, 0.31), float4(1.00, 0.06, 1.20, 0.0) },
+    { float4(0.91, 0.96, 1.14, 0.35), float4(0.86, 0.91, 1.27, 0.94), float4(0.20, 0.22, 0.38, 0.31), float4(1.00, 0.06, 1.20, 0.00) },
     // dwarven mines
-    { float4(1.11, 1.00, 0.82, 1.00), float4(0.93, 0.91, 1.16, 1.04), float4(0.42, 0.26, 0.14, 0.22), float4(1.00, 0.07, 1.25, 0.0) },
-    // taiga
-    { float4(1.00, 1.04, 0.95, 0.60), float4(0.89, 1.00, 1.09, 0.92), float4(0.70, 0.78, 0.80, 0.25), float4(1.00, 0.04, 0.95, 0.7) },
+    { float4(1.11, 1.00, 0.82, 1.00), float4(0.93, 0.91, 1.16, 1.04), float4(0.42, 0.26, 0.14, 0.22), float4(1.00, 0.07, 1.25, 0.00) },
+    // taiga (orc lands): dusty
+    { float4(1.03, 0.97, 0.86, 0.60), float4(1.02, 0.96, 0.92, 0.84), float4(0.52, 0.44, 0.33, 0.30), float4(0.92, 0.04, 0.80, 0.32) },
     // wasteland
-    { float4(1.07, 0.98, 0.87, 1.00), float4(1.05, 0.95, 0.89, 0.85), float4(0.85, 0.65, 0.45, 0.28), float4(1.00, 0.06, 1.00, 0.7) },
+    { float4(1.03, 0.97, 0.86, 0.60), float4(1.02, 0.96, 0.92, 0.84), float4(0.52, 0.44, 0.33, 0.30), float4(0.92, 0.04, 0.80, 0.32) },
     // towns: Haven
-    { float4(1.04, 1.00, 0.95, 1.00), float4(1.00, 0.98, 1.04, 1.03), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.00, 1.05, 0.0) },
+    { float4(1.04, 1.00, 0.95, 1.00), float4(1.00, 0.98, 1.04, 1.03), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.00, 1.05, 0.00) },
     // Preserve
-    { float4(0.96, 1.05, 0.93, 0.70), float4(0.89, 1.04, 1.04, 1.08), float4(0.90, 0.85, 0.75, 0.00), float4(1.02, 0.03, 1.15, 0.0) },
+    { float4(0.96, 1.05, 0.93, 0.70), float4(0.89, 1.04, 1.04, 1.08), float4(0.90, 0.85, 0.75, 0.00), float4(1.02, 0.03, 1.15, 0.00) },
     // Academy
-    { float4(1.05, 1.00, 0.93, 0.90), float4(0.95, 0.98, 1.13, 1.03), float4(0.90, 0.85, 0.75, 0.00), float4(1.02, 0.00, 1.10, 0.0) },
+    { float4(1.05, 1.00, 0.93, 0.90), float4(0.95, 0.98, 1.13, 1.03), float4(0.90, 0.85, 0.75, 0.00), float4(1.02, 0.00, 1.10, 0.00) },
     // Dungeon
-    { float4(1.00, 0.93, 1.13, 0.20), float4(0.96, 0.87, 1.23, 1.08), float4(0.90, 0.85, 0.75, 0.00), float4(1.02, 0.03, 1.30, 0.0) },
+    { float4(1.00, 0.93, 1.13, 0.20), float4(0.96, 0.87, 1.23, 1.08), float4(0.90, 0.85, 0.75, 0.00), float4(1.02, 0.03, 1.30, 0.00) },
     // Necropolis
-    { float4(0.89, 1.07, 0.95, 0.10), float4(0.86, 1.04, 1.05, 0.79), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.08, 1.00, 0.0) },
+    { float4(0.89, 1.07, 0.95, 0.10), float4(0.86, 1.04, 1.05, 0.79), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.08, 1.00, 0.00) },
     // Inferno
-    { float4(1.06, 0.99, 0.88, 0.60), float4(1.05, 0.92, 0.95, 1.00), float4(0.90, 0.85, 0.75, 0.00), float4(0.99, 0.08, 1.30, 0.0) },
+    { float4(1.06, 0.99, 0.88, 0.60), float4(1.05, 0.92, 0.95, 1.00), float4(0.90, 0.85, 0.75, 0.00), float4(0.99, 0.08, 1.30, 0.00) },
     // Fortress
-    { float4(1.07, 1.00, 0.89, 0.80), float4(0.89, 0.95, 1.16, 1.00), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.06, 1.20, 0.0) },
+    { float4(1.07, 1.00, 0.89, 0.80), float4(0.89, 0.95, 1.16, 1.00), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.06, 1.20, 0.00) },
     // Stronghold
-    { float4(1.09, 1.00, 0.87, 1.00), float4(1.05, 0.96, 0.91, 0.97), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.04, 1.00, 0.0) },
+    { float4(1.09, 1.00, 0.87, 1.00), float4(1.05, 0.96, 0.91, 0.97), float4(0.90, 0.85, 0.75, 0.00), float4(1.00, 0.04, 1.00, 0.00) },
 };
 
 // Edge smoothing (replaces the antialiasing of the game, which turns the contact shadows off)
@@ -175,6 +175,11 @@ static const float4 LOOKS[18][4] = {
 #define WATER_SPARKLE     1.00                       // sunlight on the waves
 #define WATER_LINES       0.55                       // light moving on the bottom
 #define WATER_FOAM        0.75                       // along the shores
+
+// Bog of the maps: the game draws a thin film on the ground. Not available with the antialiasing of the game
+#define BOG               1.00                       // 0 = as the game draws it
+#define BOG_COLOR         float3(0.095, 0.095, 0.050)// of the mud
+#define BOG_SCUM          float3(0.230, 0.270, 0.095)// of the green patches on it
 
 // Lava of the maps and battlefields: the game draws a moving picture. Not available with the antialiasing of the game
 #define LAVA              1.00                       // 0 = as the game draws it
@@ -610,6 +615,36 @@ float4 WaterPS(WaterPoint at) : COLOR
     return float4(color + added * explored, saturate(depth * 7.0));
 }
 
+// Thick and still: nothing is seen through it. Green patches on dark mud, a dull reflection between them
+float4 BogPS(WaterPoint at) : COLOR
+{
+    float away = at.on_screen.w, time = WaterDepth.z;
+    float2 uv = at.on_screen.xy / away * float2(0.5, -0.5) + 0.5 + WaterScreen.xy * 0.5;
+    float3 place = at.place;
+    float depth = max(place.z - bottom_at(uv, place, away).z, 0.0);
+
+    float2 p = place.xy;
+    float4 large = tex2D(Waves, p / 29.0 + time * float2(0.0011, 0.0007));
+    float4 middle = tex2D(Waves, float2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / 9.0 + time * float2(-0.0019, 0.0013));
+    float4 small = tex2D(Waves, (p + (middle.xy - 0.5) * 0.8) / 2.6);
+    float4 fine = tex2D(Waves, p.yx / 0.9 + (small.xy - 0.5) * 0.15);
+    float3 picture = tex2D(Mirrored, p / 9.0 + (middle.xy - 0.5) * 0.12).rgb;          // the one of the game, for its colors
+
+    float shadow = shadow_at(at.shadow);
+    float3 light = lerp(at.sunlit.rgb, at.shaded.rgb, shadow) * 4.0;
+    float scum = smoothstep(0.42, 0.60, large.z * 0.35 + middle.z * 0.32 + small.z * 0.23 + fine.z * 0.10);
+    float3 color = lerp(BOG_COLOR, BOG_SCUM * (0.65 + 0.7 * fine.z), scum) * (0.7 + 1.6 * dot(picture, 0.333)) * light;
+
+    // still water between the patches
+    float2 slope = (middle.xy - 0.5) * 0.25 + (small.xy - 0.5) * 0.20;
+    float3 normal = normalize(float3(-slope, 1.0)), to_eye = normalize(WaterCamera.xyz - place);
+    float mirror = (0.04 + 0.60 * pow(1.0 - saturate(dot(normal, to_eye)), 3.0)) * (1.0 - scum * 0.85);
+    color = lerp(color, float3(0.50, 0.56, 0.52) * light * 0.6, mirror);
+
+    color = lerp(color, WaterFog.rgb, 1.0 - at.shaded.w);
+    return float4(color * at.sunlit.w, saturate((depth - 0.02 + (fine.z - 0.5) * 0.10) * 6.0));
+}
+
 // Light of molten rock, from dark red to yellow. The game cuts at 1: more red than that turns to yellow, not to white
 float3 molten(float heat)
 {
@@ -1035,7 +1070,16 @@ float cloud_at(float3 place)
     float moved = CameraUp.w * max(round(CLOUD_SPEED * 3600.0 / (CLOUD_SIZE * CLOUD_PERIOD)), 1.0) * CLOUD_PERIOD / 3600.0;
     // the small shapes go a little faster than the large ones: the clouds change slowly
     float shape = cloud_layer(p - float2(moved, 0)) * 0.70 + cloud_layer(p * 2.0 + 17.0 - float2(moved * 3.0, 0)) * 0.30;
-    return smoothstep(0.42, 0.72, shape);
+    return smoothstep(-0.15, 0.15, shape - 0.80 + 0.60 * CLOUD_COVER);
+}
+
+// Mist lying on the ground, in slow banks: 1 where it is the thickest
+float mist_at(float3 place)
+{
+    float2 p = place.xy / 9.0;
+    float moved = CameraUp.w * CLOUD_PERIOD / 3600.0;
+    float banks = cloud_layer(p + float2(moved, moved)) * 0.6 + cloud_layer(p.yx * 2.3 + float2(5.0 - moved * 2.0, 0)) * 0.4;
+    return (0.45 + 0.55 * smoothstep(0.25, 0.75, banks)) * exp(-max(place.z - CameraRight.w, 0.0) / 6.0);
 }
 
 // ---------------------------------------------------------------- final image
@@ -1100,7 +1144,7 @@ float3 graded(float3 color, float bright, Look look)
 float4 CompositePS(float2 uv : TEXCOORD0, Look look) : COLOR
 {
     float3 color = sharpened(uv);
-    float haze = 0, shafts = 0, distant = 0;
+    float haze = 0, shafts = 0, distant = 0, mist = 0;
     // the unexplored parts of the map are drawn in black: no light nor haze there, it would show what they hide
     float explored = saturate(max(color.r, max(color.g, color.b)) * 8.0 - 0.1);
     if (View.z > 0)
@@ -1118,12 +1162,13 @@ float4 CompositePS(float2 uv : TEXCOORD0, Look look) : COLOR
             float cloud = cloud_at(CameraPosition.xyz + ray_at(uv) * away);
             color *= lerp(1.0, 1.0 + CLOUD_GAPS - cloud * (CLOUDS + CLOUD_GAPS) * CLOUD_TINT, Clouds.w * (1.0 - glowing));
         }
+        if (look.tone.w > 0.01 && CameraPosition.w > 0) mist = mist_at(CameraPosition.xyz + ray_at(uv) * away) * look.tone.w * explored * (1.0 - 0.6 * glowing);
         haze = tex2Dlod(DepthBuffer, float4(uv, 0, 0)).r >= SKY ? 0.0 : sqrt(haze) * HAZE;
         color = lerp(color, FogColor.rgb * HAZE_TINT, haze);
 
         if (Sunlight.w > 0)
         {
-            float amount = look.tone.w * SHAFTS * SunColor.w * light;
+            float amount = SHAFTS * SunColor.w * light;
             shafts = half_size.y * amount * explored;
             color *= 1.0 + sunlight_at(CameraPosition.xyz + ray_at(uv) * away) * amount * SHAFT_SPOTS * (1.0 - 0.8 * saturate(dot(color, LUMA)));
         }
@@ -1131,7 +1176,7 @@ float4 CompositePS(float2 uv : TEXCOORD0, Look look) : COLOR
     }
     float bright = tex2Dlod(Average, float4(0.5, 0.5, 0, 0)).r;
     color = lerp(color, graded(color, bright, look), STRENGTH);
-    color = lerp(color, look.haze.rgb, distant * look.haze.w);
+    color = lerp(color, look.haze.rgb, 1.0 - (1.0 - distant * look.haze.w) * (1.0 - mist));
     color = 1.0 - (1.0 - saturate(color)) * (1.0 - saturate(shafts * SunColor.rgb * SHAFT_TINT));
 
     float3 glow = tex2D(NearBloom, uv).rgb * 0.55 + tex2D(WideBloom, uv).rgb * 0.75;
