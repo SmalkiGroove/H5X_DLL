@@ -310,8 +310,51 @@ bool FullRange::begin_draw() {
     if (!active || shader_source().empty()) return false;        // not loaded before the end of the first scene
     water_drawn = water.begin_draw(surface, width, height);
     if (water_drawn) return true;
-    const bool mark_kept = keep_mark();
-    return current && begin_own_draw() || mark_kept;
+    const bool mark_kept = keep_mark(), text = begin_text();
+    return current && begin_own_draw() || mark_kept || text;
+}
+
+// The texts of the scene (damage numbers, gains on the map) are see-through rectangles that write the depth: the mist, the haze
+// and the contact shadows showed the whole rectangle as a gray box. Drawn without the depth, then the letters
+// alone (`begin_letters`): for their depth, else what the game draws later covers them, and to hide the light of the effects
+// behind them, which is added at the end: the circle under the hero shone through the texts
+bool FullRange::begin_text() {
+    DWORD writes = FALSE, blend = FALSE, test = FALSE, from = 0, onto = 0;
+    device->GetRenderState(D3DRS_ZWRITEENABLE, &writes);
+    device->GetRenderState(D3DRS_ALPHABLENDENABLE, &blend);
+    if (!writes || !blend) return false;
+    device->GetRenderState(D3DRS_ALPHATESTENABLE, &test);
+    device->GetRenderState(D3DRS_SRCBLEND, &from);
+    device->GetRenderState(D3DRS_DESTBLEND, &onto);
+    if (test || from != D3DBLEND_ONE || onto != D3DBLEND_INVSRCALPHA) return false;
+    IDirect3DSurface9* target = nullptr;
+    device->GetRenderTarget(0, &target);
+    text_drawn = target == surface;
+    release(target);
+    if (text_drawn) device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+    return text_drawn;
+}
+
+static const D3DRENDERSTATETYPE LETTER_STATES[] = { D3DRS_ZWRITEENABLE, D3DRS_ALPHATESTENABLE, D3DRS_ALPHAREF, D3DRS_ALPHAFUNC,
+                                                    D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_COLORWRITEENABLE };
+
+bool FullRange::begin_letters() {
+    if (!text_drawn) return false;
+    for (int i = 0; i < ARRAYSIZE(LETTER_STATES); i++) device->GetRenderState(LETTER_STATES[i], &game_letters[i]);
+    device->GetViewport(&game_viewport);
+    static const DWORD values[] = { TRUE, TRUE, 64, D3DCMP_GREATEREQUAL, D3DBLEND_ZERO, D3DBLEND_INVSRCALPHA, 15 };
+    for (int i = 0; i < ARRAYSIZE(LETTER_STATES); i++) device->SetRenderState(LETTER_STATES[i], values[i]);
+    // nothing to hide before the first effect
+    if (effects_drawn) device->SetRenderTarget(0, light_surface);
+    else device->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+    device->SetViewport(&game_viewport);                    // reset by SetRenderTarget
+    return true;
+}
+
+void FullRange::end_letters() {
+    if (effects_drawn) device->SetRenderTarget(0, surface);
+    device->SetViewport(&game_viewport);
+    for (int i = 0; i < ARRAYSIZE(LETTER_STATES); i++) device->SetRenderState(LETTER_STATES[i], game_letters[i]);
 }
 
 // The alpha of the scene marks what makes its own light (`own_light`). What only adds its light, like the circle under the
@@ -694,6 +737,8 @@ void FullRange::end_draw() {
     }
     if (game_color_write) device->SetRenderState(D3DRS_COLORWRITEENABLE, game_color_write);
     game_color_write = 0;
+    if (text_drawn) device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+    text_drawn = false;
     if (!current) return;           // the shader of the game was left in place
     const bool sampler_used = ground_drawn || effect_drawn && current->particles;
     if (effect_drawn) device->SetRenderTarget(1, nullptr);

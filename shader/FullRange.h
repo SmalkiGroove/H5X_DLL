@@ -43,6 +43,8 @@ public:
     // Around a draw of the game: true when it is the terrain, a model or water, drawn with its own shader until end_draw
     bool begin_draw();
     void end_draw();
+    bool begin_letters();                       // between the two: true when the draw has to be made again, for the letters of a text
+    void end_letters();
 
 private:
     struct Uncut {
@@ -67,6 +69,7 @@ private:
     const Positioned& with_position(IDirect3DVertexShader9* shader);
     bool begin_own_draw();
     bool keep_mark();
+    bool begin_text();
     bool begin_ground();
     bool create_noise();
     bool begin_model();
@@ -96,6 +99,9 @@ private:
     IDirect3DSurface9* light_surface = nullptr;
     IDirect3DTexture9* noise = nullptr;         // random values, for the ground
     DWORD game_color_write = 0;                 // of the game during a draw that must not write the alpha, else 0
+    DWORD game_letters[7] = {};                 // states of the game during the second draw of a text
+    D3DVIEWPORT9 game_viewport = {};
+    bool text_drawn = false;                    // its rectangle must not write the depth
     bool ground_drawn = false;                  // the draw replaced is the ground
     bool effects_drawn = false, light_failed = false, effect_drawn = false;      // in this scene, never possible, the draw replaced
     IDirect3DBaseTexture9* game_texture = nullptr;              // of the game during a replaced draw, on DEPTH_SAMPLER

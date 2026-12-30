@@ -111,6 +111,10 @@ public:
                                                    UINT first_index, UINT count) override {
         const bool replaced = range->begin_draw();
         HRESULT result = real->DrawIndexedPrimitive(type, base, first_vertex, vertices, first_index, count);
+        if (range->begin_letters()) {
+            real->DrawIndexedPrimitive(type, base, first_vertex, vertices, first_index, count);
+            range->end_letters();
+        }
         if (replaced) range->end_draw();
         return result;
     }
