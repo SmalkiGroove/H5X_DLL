@@ -138,6 +138,14 @@ struct ITown;
 struct IPlayer {
 	Player_vtable* instance;
 
+	// The int[7] of the player's resources, wood to gold
+	int* resources() {
+		return instance->get_resources((int*)this);
+	}
+	void set_resources(const int* amounts) {
+		instance->set_resources((int*)this, amounts);
+	}
+
 	// Heroes on the map [begin, end)
 	IHero** heroes(IHero*** end) {
 		IHero*** vector = (IHero***)instance->get_heroes((int*)this);
@@ -191,7 +199,7 @@ struct World_vtable {
 	int* call_28;
 	int* call_32;
 	int* call_36;
-	int* call_40;
+	GetPlayer get_floor; // 0x28 (40) - 0x0098D230, arg = floor 0 / 1: the floor (MapFloor_vtable), 0 past the last
 	int* call_44;
 	int* call_48;
 	int* call_52;
@@ -342,6 +350,10 @@ struct IWorld {
 	}
 	int* artifact_factory() {
 		return instance->get_artifact_factory((int*)this);
+	}
+	// A floor of the map (MapFloor_vtable), nullptr past the last one
+	int* floor(int index) {
+		return instance->get_floor((int*)this, index);
 	}
 	// The hero's object on the map (an interface with a virtual IAdvMapObject base), nullptr when not on it
 	int* hero_object(int* hero) {
@@ -564,7 +576,7 @@ struct MapObject_vtable {
 // From MapObject_vtable get_army_owner
 struct ArmyOwner_vtable {
 	int* call_0;
-	int* call_4;
+	GetInt get_player_id; // 0x04 (4) - owner 1..8, 0 without one
 	int* call_8;
 	int* call_12;
 	int* call_16;
@@ -585,6 +597,58 @@ struct Objects_vtable {
 	int* call_24;
 	int* call_28;
 	FindByName find; // 0x20 (32) - thiscall(&name) -> IMapObject
+};
+
+// A floor of the map, from World_vtable get_floor
+struct MapFloor_vtable {
+	int* call_0;
+	int* call_4;
+	int* call_8;
+	int* call_12;
+	int* call_16;
+	int* call_20;
+	GetPtr get_objects; // 0x18 (24) - vector {begin, end} of the objects on the floor (MapEntry_vtable), some released
+};
+
+// An object of a floor, as the script GetObjectNamesByType reads it (0x005E0660)
+struct MapEntry_vtable {
+	int* call_0;
+	int* call_4;
+	int* call_8;
+	int* call_12;
+	int* call_16;
+	int* call_20;
+	int* call_24;
+	int* call_28;
+	int* call_32;
+	int* call_36;
+	int* call_40;
+	int* call_44;
+	int* call_48;
+	int* call_52;
+	int* call_56;
+	int* call_60;
+	int* call_64;
+	int* call_68;
+	int* call_72;
+	int* call_76;
+	int* call_80;
+	int* call_84;
+	int* call_88;
+	int* call_92;
+	int* call_96;
+	int* call_100;
+	int* call_104;
+	int* call_108;
+	int* call_112;
+	int* call_116;
+	int* call_120;
+	int* call_124;
+	int* call_128;
+	int* call_132;
+	int* call_136;
+	GetPtr get_shared; // 0x8C (140) - the object's database data (NDb shared object)
+	GetPtr get_name; // 0x90 (144) - the object's script name, engine string
 };
 
 // World commands run directly by the DLL (they are not posted: effects already run inside the world simulation)

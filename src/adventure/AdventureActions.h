@@ -36,6 +36,13 @@ enum Resource {
 	RESOURCE_GOLD = 6,
 };
 
+// Artifact classes, as Artifacts.xdb numbers them
+enum ArtifactClass {
+	ARTIFACT_MINOR = 0,
+	ARTIFACT_MAJOR = 1,
+	ARTIFACT_RELIC = 2,
+};
+
 // Bonuses lasting until the hero's next battle is over, as the game numbers them (GiveHeroBattleBonus)
 enum BattleBonus {
 	BONUS_LUCK = 0,
@@ -56,6 +63,12 @@ struct CreatureGroup {
 int creature_tier(int creature);
 int creature_faction(int creature);
 int base_creature(int creature);
+// The base creature of a faction (3 Haven to 10 Stronghold) and tier (1 to 7), 0 outside them
+int faction_creature(int faction, int tier);
+// Worn artifacts of a class, copies included
+int worn_artifacts_of_class(IHero* hero, ArtifactClass artifact_class);
+// Dwellings on the map the player owns (the town ones are not counted)
+int owned_dwellings(IWorld* world, IPlayer* player);
 
 bool engine_object_alive(int* object);
 
@@ -111,14 +124,33 @@ struct MapHero {
 	void remove_creatures(int creature, int amount) const;
 
 	void give_war_machine(WarMachine war_machine) const;
+	// Like add_creatures, but a free slot takes `creature` itself rather than joining another stack of its family
+	void add_exact_creatures(int creature, int amount) const;
 	// Movement points for the day, with the flying sign; a gain may go above the day's maximum
 	void add_move_points(int amount) const;
 	// Until the hero's next battle is over
 	void give_battle_bonus(BattleBonus bonus, int value) const { hero->give_battle_bonus((int*)world, bonus, value); }
 	// Creatures in the army, all stacks together
 	int army_size() const;
-	// A random minor artifact among those the game can generate, with the game's message
-	void give_random_minor_artifact() const;
+	// A random artifact of the class among those the game can generate, with the game's message
+	void give_random_artifact(ArtifactClass artifact_class) const;
+	// With the game's message
+	void give_artifact(int artifact, bool bound = false) const;
+	// Takes one away, worn or carried
+	void remove_artifact(int artifact) const;
+	// Copies the hero wears or carries
+	int artifact_count(int artifact) const;
+	// To the hero's permanent luck, with the flying sign
+	void add_luck(int amount) const;
+	// To the resources of the hero's player, at once and for this time only (the daily and weekly ones go through
+	// events::on_income)
+	void add_resource(Resource resource, int amount) const;
+	// The lowest primary attribute; on a tie the first of attack, defense, spellpower, knowledge
+	PrimaryStat lowest_stat() const;
+	// Levels the experience already reaches above the hero's, still to be applied
+	int pending_levels() const;
+	// Experience needed for one level more than it already reaches, 0 at the level cap
+	int experience_for_another_level() const;
 	// A caravan with these creatures leaves the hero's tile for the player's first town (it waits there without one)
 	void send_caravan(const std::vector<CreatureGroup>& creatures) const;
 	// Adds recruits to each town of the player that has the creature's dwelling built

@@ -7,7 +7,7 @@ static void after_combat(MapHero& hero, const events::CombatEnd& combat) {
 	if (!combat.won || hero.skill(PERK_SPOILS_OF_WAR) == 0) return;
 	int victories = hero.saved("spoils") + 1;
 	hero.save("spoils", victories);
-	if (victories % 10 == 0) hero.give_random_minor_artifact();
+	if (victories % 10 == 0) hero.give_random_artifact(ARTIFACT_MINOR);
 }
 
 SKILL(SpoilsOfWar) {

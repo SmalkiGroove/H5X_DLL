@@ -15,6 +15,8 @@
 //   0x00AF6680: casualties, experience and loot are applied, and the heroes' previous battle bonuses are already cleared.
 //   The computer player's planning fights end the same way and are recorded too. The game rolls the world back after each
 //   one (hero army, experience, script variables), so the effects need no filter as long as they only change the world.
+// - Step: the world method 0x009920A0 walks a hero one step (edi = world, ebp = IHero) and writes the movement points
+//   left through the hero vtable (+0x100) at 0x00992339.
 
 typedef void(__thiscall* AdvanceDayFn)(int*);
 typedef void(__thiscall* ComputeIncomeFn)(int*);
@@ -28,6 +30,7 @@ static ApplySkillFn apply_skill = (ApplySkillFn)0x00B54770;
 static GainLevelFn gain_level = (GainLevelFn)0x00B575D0;
 static AddCombatResultFn add_combat_result = (AddCombatResultFn)0x0099F8D0;
 
+static void walk_step_hook();
 static void __fastcall advance_day_hook(int* world);
 static void __fastcall apply_skill_hook(int* hero_object, int, int* world, int* entry, int flag);
 static void __fastcall compute_income_hook(int* world);
@@ -36,6 +39,7 @@ static int __fastcall record_combat_hook(IWorld* world, int, CombatResult* resul
 
 void AdventureHooks_init(pugi::xml_document& doc) {
 	assembly_patches.push_back({ PATCH_CALL, 0x00998406, 5, advance_day_hook, 0, 0, 0 });
+	assembly_patches.push_back({ PATCH_CALL, 0x00992339, 6, walk_step_hook, 0, 0, 0 });
 	for (int call : { 0x00994C5D, 0x00998042 })
 		assembly_patches.push_back({ PATCH_CALL, call, 5, compute_income_hook, 0, 0, 0 });
 	for (int call : { 0x00B56DC5, 0x00B56F86, 0x00B57889, 0x00B57DB6 })
@@ -50,6 +54,25 @@ static bool is_world(int* world) {
 	if (world && *world == World_vtable_addr) return true;
 	writeLog(ERRROR, "Adventure: unexpected world object, no adventure effects");
 	return false;
+}
+
+static void __stdcall spend_move_points(IHero* hero, int* world, int points) {
+	hero->set_move_points(points);
+	if (!is_world(world)) return;
+	MapHero walker = { hero, (IWorld*)world };
+	events::fire_step(walker);
+}
+
+// Replaces the call of set_move_points: ecx = IHero, [esp+4] = the points left, edi = CWorld
+static __declspec(naked) void walk_step_hook() {
+	__asm
+	{
+		push dword ptr [esp + 4]
+		push edi
+		push ecx
+		call spend_move_points
+		ret 4
+	}
 }
 
 static void __fastcall advance_day_hook(int* world) {

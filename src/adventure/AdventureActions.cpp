@@ -2,6 +2,7 @@
 #include "adventure/AdventureActions.h"
 #include "patches/LuaScript.h"
 #include "structs/Combat.h"
+#include "types/Creatures.h"
 #include "types/HeroClasses.h"
 #include "types/Spells.h"
 #include <algorithm>
@@ -79,6 +80,17 @@ static __declspec(naked) int* __fastcall object_army(int* object) {
 
 static const int artifact_table_size = 255;
 
+// __fastcall(level): the experience total of a level, INT_MAX above the table
+typedef int(__fastcall* LevelExperienceFn)(int level);
+static LevelExperienceFn level_experience = (LevelExperienceFn)0x00B4C6B0;
+static const int max_hero_level = 40;
+
+// The game's RTTI cast (__RTDynamicCast) and the type descriptors it takes
+typedef void*(__cdecl* DynamicCastFn)(void* object, int offset, void* from_type, void* to_type, int is_reference);
+static DynamicCastFn dynamic_cast_fn = (DynamicCastFn)0x00D119FC;
+static void* const object_base_type = (void*)0x00F272C0;          // CObjectBase
+static void* const dwelling_shared_type = (void*)0x00F28EE4;      // NDb::SAdvMapDwellingShared
+
 int creature_tier(int creature) {
 	return get_creature_data(creature)[0x8C / 4];
 }
@@ -90,6 +102,61 @@ int creature_faction(int creature) {
 int base_creature(int creature) {
 	int base = get_creature_data(creature)[0x100 / 4];
 	return base ? base : creature;
+}
+
+int faction_creature(int faction, int tier) {
+	static const int bases[8][7] = {
+		{ CREATURE_PEASANT, CREATURE_ARCHER, CREATURE_FOOTMAN, CREATURE_GRIFFIN, CREATURE_PRIEST, CREATURE_CAVALIER,
+			CREATURE_ANGEL },
+		{ CREATURE_BLADE_JUGGLER, CREATURE_PIXIE, CREATURE_WOOD_ELF, CREATURE_DRUID, CREATURE_UNICORN, CREATURE_TREANT,
+			CREATURE_GREEN_DRAGON },
+		{ CREATURE_GREMLIN, CREATURE_STONE_GARGOYLE, CREATURE_IRON_GOLEM, CREATURE_MAGI, CREATURE_GENIE,
+			CREATURE_RAKSHASA, CREATURE_GIANT },
+		{ CREATURE_SCOUT, CREATURE_WITCH, CREATURE_MINOTAUR, CREATURE_RIDER, CREATURE_MATRON, CREATURE_HYDRA,
+			CREATURE_DEEP_DRAGON },
+		{ CREATURE_SKELETON, CREATURE_WALKING_DEAD, CREATURE_MANES, CREATURE_VAMPIRE, CREATURE_LICH,
+			CREATURE_BLACK_KNIGHT, CREATURE_WIGHT },
+		{ CREATURE_FAMILIAR, CREATURE_DEMON, CREATURE_HELL_HOUND, CREATURE_SUCCUBUS, CREATURE_NIGHTMARE,
+			CREATURE_PIT_FIEND, CREATURE_DEVIL },
+		{ CREATURE_DEFENDER, CREATURE_AXE_FIGHTER, CREATURE_BROWLER, CREATURE_BEAR_RIDER, CREATURE_RUNE_MAGE,
+			CREATURE_THANE, CREATURE_FIRE_DRAGON },
+		{ CREATURE_GOBLIN, CREATURE_SHAMAN, CREATURE_ORC_WARRIOR, CREATURE_CENTAUR, CREATURE_ORCCHIEF_BUTCHER,
+			CREATURE_WYVERN, CREATURE_CYCLOP },
+	};
+	return faction < 3 || faction > 10 || tier < 1 || tier > 7 ? 0 : bases[faction - 3][tier - 1];
+}
+
+int worn_artifacts_of_class(IHero* hero, ArtifactClass artifact_class) {
+	int count = 0;
+	for (int id = 1; id < artifact_table_size; id++) {
+		if (*(const int*)(artifact_info(id) + 0x24) == artifact_class)
+			count += count_equipped_artifact(hero->inventory(), id);
+	}
+	return count;
+}
+
+int owned_dwellings(IWorld* world, IPlayer* player) {
+	int count = 0;
+	int player_id = player->id();
+	Objects_vtable** objects = (Objects_vtable**)world->instance->get_objects((int*)world);
+	for (int index = 0;; index++) {
+		int* floor = world->floor(index);
+		if (!engine_object_alive(floor)) break;
+		struct Entries { MapEntry_vtable*** begin; MapEntry_vtable*** end; };
+		Entries* entries = (Entries*)(*(MapFloor_vtable**)floor)->get_objects(floor);
+		for (MapEntry_vtable*** entry = entries->begin; entry != entries->end; ++entry) {
+			int* object = (int*)*entry;
+			if (!engine_object_alive(object)) continue;
+			void* shared = (**entry)->get_shared(object);
+			if (!shared || !dynamic_cast_fn(shared, 0, object_base_type, dwelling_shared_type, 0)) continue;
+			// The owner is read through the object found by its name, as the script GetObjectOwner does
+			IMapObject* named = (IMapObject*)(*objects)->find((int*)objects, (char**)(**entry)->get_name(object));
+			if (!engine_object_alive((int*)named)) continue;
+			int* owner = named->instance->get_army_owner((int*)named);
+			if (owner && (*(ArmyOwner_vtable**)owner)->get_player_id(owner) == player_id) count++;
+		}
+	}
+	return count;
 }
 
 int losses_value(const CombatResultSide& side) {
@@ -278,6 +345,20 @@ void MapHero::add_creatures(int creature, int amount) const {
 	add_new_stack(world, joining, amount, [this](int* stack) { hero->add_stack(stack); });
 }
 
+void MapHero::add_exact_creatures(int creature, int amount) const {
+	if (amount <= 0) return;
+	if (creature_count(creature) == 0) {
+		ICreature** end;
+		ICreature** slot = ((IArmy*)hero->army())->slots(&end);
+		while (slot != end && *slot) ++slot;
+		if (slot == end) {
+			add_creatures(creature, amount);
+			return;
+		}
+	}
+	add_new_stack(world, creature, amount, [this](int* stack) { hero->add_stack(stack); });
+}
+
 void MapHero::remove_creatures(int creature, int amount) const {
 	army_remove(hero->army(), creature, amount, -1);
 }
@@ -317,21 +398,74 @@ int MapHero::army_size() const {
 	return size;
 }
 
-void MapHero::give_random_minor_artifact() const {
-	std::vector<int> minors;
+void MapHero::give_random_artifact(ArtifactClass artifact_class) const {
+	std::vector<int> artifacts;
 	for (int id = 1; id < artifact_table_size; id++) {
 		const char* info = artifact_info(id);
 		// The Ocean Charm only makes sense on maps with water
-		if (*(const int*)(info + 0x24) == 0 && info[0x3C] && id != ARTIFACT_OCEAN_CHARM) minors.push_back(id);
+		if (*(const int*)(info + 0x24) == artifact_class && info[0x3C] && id != ARTIFACT_OCEAN_CHARM)
+			artifacts.push_back(id);
 	}
-	if (minors.empty()) return;
-	int artifact = minors[random((int)minors.size())];
+	if (!artifacts.empty()) give_artifact(artifacts[random((int)artifacts.size())]);
+}
+
+void MapHero::give_artifact(int artifact, bool bound) const {
 	int* world_ref = (int*)world;
 	int* hero_ref = (int*)hero;
-	bool bound = false;
 	int command[0x1C / 4] = {};
 	artifact_command(command, &world_ref, &hero_ref, &artifact, &bound);
 	run_command(command);
+}
+
+void MapHero::remove_artifact(int artifact) const {
+	int* object = hero->find_artifact(artifact);
+	if (!object) return;
+	int* holder = nullptr;
+	hold_object(&holder, object);
+	hero->remove_artifact((int*)world, object);
+	release_object(&holder);
+}
+
+int MapHero::artifact_count(int artifact) const {
+	return count_equipped_artifact(hero->inventory(), artifact) + count_backpack_artifact(hero->backpack(), artifact);
+}
+
+void MapHero::add_luck(int amount) const {
+	hero->add_luck(amount);
+	int signs[BONUS_SPEED + 1] = {};
+	signs[BONUS_LUCK] = amount;
+	bonus_signs((int*)world, world->hero_object((int*)hero), signs);
+}
+
+void MapHero::add_resource(Resource resource, int amount) const {
+	IPlayer* owner = player();
+	if (!owner || amount == 0) return;
+	int amounts[7];
+	memcpy(amounts, owner->resources(), sizeof(amounts));
+	amounts[resource] += amount;
+	owner->set_resources(amounts);
+}
+
+PrimaryStat MapHero::lowest_stat() const {
+	const PrimaryStat choices[] = { PRIMARY_ATTACK, PRIMARY_DEFENSE, PRIMARY_SPELLPOWER, PRIMARY_KNOWLEDGE };
+	const int values[] = { hero->attack(), hero->defense(), hero->spellpower(), hero->knowledge() };
+	int lowest = 0;
+	for (int i = 1; i < 4; i++) {
+		if (values[i] < values[lowest]) lowest = i;
+	}
+	return choices[lowest];
+}
+
+int MapHero::pending_levels() const {
+	int experience = hero->experience();
+	int levels = 0;
+	while (hero->level() + levels < max_hero_level && level_experience(hero->level() + levels + 1) <= experience) levels++;
+	return levels;
+}
+
+int MapHero::experience_for_another_level() const {
+	int next = hero->level() + pending_levels() + 1;
+	return next > max_hero_level ? 0 : level_experience(next) - hero->experience();
 }
 
 void MapHero::send_caravan(const std::vector<CreatureGroup>& creatures) const {

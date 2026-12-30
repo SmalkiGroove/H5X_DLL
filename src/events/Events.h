@@ -89,6 +89,8 @@ namespace events {
 	void on_skill(int skill, int order, SkillHandler handler);
 	// A hero gained a level (hero.level() is the new one)
 	void on_level_up(int order, MapHandler handler);
+	// A hero spent movement points on a step of its way (hero.hero->move_points() is what is left)
+	void on_step(int order, MapHandler handler);
 	// A combat is over, its losses, experience and loot applied: once for each of its heroes still on the map, the winner
 	// first. None in duel mode.
 	void on_after_combat(int order, CombatEndHandler handler);

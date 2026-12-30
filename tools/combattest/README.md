@@ -22,8 +22,23 @@ The computer players neither move nor hire heroes until day `TEST_AI_RELEASE_DAY
 
 ## Scenarios
 
-Set `TEST_SCENARIO` at the top of `CombatTest.lua` (`ballista`, `treant`, `both`, `genji`, `war`, `axe`, `summon`, `moon`, `dragon`, `sentinel`: pick Haven for player 1, `skills`, `imbue`: pick Preserve, `angel`: pick Haven, `stats` and `spirit`: attack and defense, `morale` and `orcs`: morale (`TEST_HERO = "Sovereign"`), `luck`, `inferno` and `dragonsbane`: luck (`TEST_HERO = "Eruina"`), `creature`: speed, health and initiative, `haven`: pick Haven and set `TEST_HERO`, `preserve`: pick Preserve and set `TEST_HERO`, `fortress`: pick Fortress and set `TEST_HERO`, `academy`: pick Academy and set `TEST_HERO`, `dungeon`: pick Dungeon and set `TEST_HERO`, `necropolis`: pick Necropolis and set `TEST_HERO`, `inferno_heroes`: pick Inferno and set `TEST_HERO`, `stronghold`: pick Stronghold and set `TEST_HERO`, `boss`: `TEST_HERO = "Boss1"`, `adventure` and `adventure_magic`: no battle, adventure map skills: end turns and read the daily values, `after_combat` and `despotism`: after-combat skills, pick Haven for `despotism`) or add one to `TestScenarios()`:
+Set `TEST_SCENARIO` at the top of `CombatTest.lua` (`ballista`, `treant`, `both`, `genji`, `war`, `axe`, `summon`, `moon`, `dragon`, `sentinel`: pick Haven for player 1, `skills`, `imbue`: pick Preserve, `angel`: pick Haven, `stats` and `spirit`: attack and defense, `morale` and `orcs`: morale (`TEST_HERO = "Sovereign"`), `luck`, `inferno` and `dragonsbane`: luck (`TEST_HERO = "Eruina"`), `creature`: speed, health and initiative, `haven`: pick Haven and set `TEST_HERO`, `preserve`: pick Preserve and set `TEST_HERO`, `fortress`: pick Fortress and set `TEST_HERO`, `academy`: pick Academy and set `TEST_HERO`, `dungeon`: pick Dungeon and set `TEST_HERO`, `necropolis`: pick Necropolis and set `TEST_HERO`, `inferno_heroes`: pick Inferno and set `TEST_HERO`, `stronghold`: pick Stronghold and set `TEST_HERO`, `boss`: `TEST_HERO = "Boss1"`, `adventure` and `adventure_magic`: no battle, adventure map skills: end turns and read the daily values, `after_combat` and `despotism`: after-combat skills, pick Haven for `despotism`, `artifacts_levels`, `artifacts_battles`, `artifacts_days`: see "Artifacts and sets") or add one to `TestScenarios()`:
 army, neutral enemy stacks (1 to 4), war machines, artifacts, skills, spells, level ups, stat changes.
+
+## Artifacts and sets
+
+Three scenarios for the adventure map artifacts and sets (expected values are in the comments of `TestScenarios()`).
+Every step is announced by a `[CombatTest] ---` line, followed by the hero's values before and after.
+
+- `artifacts_levels` (any faction): the level up artifacts and sets, one level per set. Runs by itself: close the level
+  up windows. It ends with the Archangel set worn: try to fly over water or mountains.
+- `artifacts_battles` (any faction): four battles, each with its own loadout, for what acts after a victory. Fight them
+  (auto combat is fine) and right-click the hero between two battles to see the bonuses of the next one.
+- `artifacts_days` (pick **Dungeon**): three heroes (`TEST_PARTNERS`). End turns up to day 9. Walk the first hero until
+  no movement is left (Boots), then again (the script levels the hero up: Backpack and Blood Crystals).
+
+`build_map.py` gives player 1 two creature dwellings, one named and one unnamed: Vizir's Cap should pay 1000 gold on
+day 8.
 
 ## How it works
 

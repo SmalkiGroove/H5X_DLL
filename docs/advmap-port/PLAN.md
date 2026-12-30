@@ -60,8 +60,13 @@ receive the answer. Not tried.
   (with Charisma, Duncan, Arantir, Bearhide Wraps, Herald of Death), Despotism's bonus, Devotion, Battle Wrath, War
   Policy, Tale Tellers, Spoils of War's artifacts, War Path, Onslaught. Added: next-battle bonus, movement, minor
   artifact, caravan and town recruit actions.
-- Left in the script (10 skills): map objects (Estates, Industry, Pathfinding, Haunting), artifacts (Gear
-  Up, Heroes' Legacy, Mythology, Artificer), town visit (Logistics), custom button (Know Your Enemy). Also not ported:
+- Artifacts and sets (2026-12-28, **untested in game**): the daily, weekly, level up and after-combat artifacts, Blood
+  Crystal, the sets Haven, Enlightenment, Genji, Eldena, Vizir, Warmage, Saint, Archangel and Moon, and the perks Gear
+  Up, Heroes' Legacy, Mythology and Artificer. Added: a step event (Boots of the Swift Journey), the flight type
+  (Archangel), artifact / luck / resource / level actions.
+- Left in the script: the six potions (yes / no box), the Wanderer set (needs Logistics), the Sailor set (boarding may
+  empty the movement points without a step), skills: map objects (Estates, Industry, Pathfinding, Haunting), town visit
+  (Logistics), custom button (Know Your Enemy). Also not ported:
   Meditation, Absolute Mastery and the racial ultimates (no table entry), Governance's conversion button, the duel mode
   versions.
 
@@ -97,6 +102,11 @@ script nor the DLL does (the engine not checked).
 **After-combat choices**, to confirm: Leadership's caravan goes to the player's first town (the script picks the most
 valuable one) and doesn't expire after 7 days (not in the description); a neutral army is any hero-less one of no
 player, neutral town garrisons included.
+
+**Artifact choices**, to confirm: the Vizir set gives nothing below an army value of 1000, and only after neutral
+fights (the script had no minimum); the Warmage set follows its text (+1 Spellpower and Knowledge, +1 to all per expert
+school; the script gave twice as much on Spellpower and Knowledge only); the Archangel set gives the Angel Wings'
+effects rather than the artifact; one-time resources (Viking Hatchet and Shield) show no flying sign.
 
 **Script bugs** not to copy: unlimited Rally Flag movement, Bloodstone crystal lost when a hero is in town, Arcane
 Sanctuary never resets weekly, Witch Hut stat can be rerolled.

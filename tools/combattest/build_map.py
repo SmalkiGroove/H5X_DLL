@@ -5,8 +5,9 @@ The map is 00-test.h5m (two towns, one human hero each) with the folder renamed,
 pointed at CombatTest.lua and the texts renamed. The archive is written with the sizes in the local
 headers (no data descriptors), as the map editor and the game's map list require.
 
-The TEST_HERO of CombatTest.lua is put in the reserve of player 1 (the game only deploys a reserve hero),
-found by its script name in the mod's hero files: rebuild the map after changing it, and play player 1.
+The TEST_HERO and TEST_PARTNERS of CombatTest.lua are put in the reserve of player 1 (the game only deploys a
+reserve hero), found by their script names in the mod's hero files: rebuild the map after changing them, and play
+player 1. Player 1 also gets two creature dwellings, one named and one unnamed (Vizir's Cap counts them).
 
     python tools/combattest/build_map.py [--base PATH] [--out DIR ...]
 
@@ -36,8 +37,7 @@ SCRIPT_XDB = """<?xml version="1.0" encoding="UTF-8"?>
 
 
 # a hero of player 1's reserve, everything taken from its shared object (nothing overridden)
-RESERVE_HERO = """<ReserveHeroes>
-				<Item href="#n:inline(AdvMapHero)" id="item_%s">
+RESERVE_HERO = """<Item href="#n:inline(AdvMapHero)" id="item_%s">
 					<AdvMapHero>
 						<Pos><x>0</x><y>0</y><z>0</z></Pos>
 						<Rot>0</Rot>
@@ -60,8 +60,37 @@ RESERVE_HERO = """<ReserveHeroes>
 						</LossTrigger>
 						<AllowQuickCombat>true</AllowQuickCombat>
 					</AdvMapHero>
-				</Item>
-			</ReserveHeroes>"""
+				</Item>"""
+
+# a dwelling owned by player 1, in an empty corner of the map (it only has to be counted)
+DWELLING = """<Item href="#n:inline(AdvMapDwelling)" id="item_%s">
+			<AdvMapDwelling>
+				<Pos><x>%d</x><y>%d</y><z>0</z></Pos>
+				<Rot>0</Rot>
+				<Floor>0</Floor>
+				%s
+				<CombatScript/>
+				<pointLights/>
+				<Shared href="%s"/>
+				<PlayerID>PLAYER_1</PlayerID>
+				<CaptureTrigger>
+					<Action>
+						<FunctionName/>
+					</Action>
+				</CaptureTrigger>
+				<RandomCreatures>false</RandomCreatures>
+				<creaturesEnabled/>
+				<RndSource>RND_NONE</RndSource>
+				<LinkToPlayer>PLAYER_NONE</LinkToPlayer>
+				<LinkToTown/>
+			</AdvMapDwelling>
+		</Item>"""
+
+DWELLINGS = [
+    (10, 10, "<Name/>", "/MapObjects/Haven/PeasantHut.(AdvMapDwellingShared).xdb#xpointer(/AdvMapDwellingShared)"),
+    (30, 10, "<Name>TestDwelling</Name>",
+     "/MapObjects/Inferno/DemonGate.(AdvMapDwellingShared).xdb#xpointer(/AdvMapDwellingShared)"),
+]
 
 
 def text16(s):
@@ -107,15 +136,23 @@ def build(base, out_dirs):
         raise SystemExit("MapScript reference not found in map.xdb")
     xdb = xdb.replace(old_ref, '<MapScript href="MapScript.xdb#xpointer(/Script)"/>')
 
-    hero = re.search(rb'^TEST_HERO = "([^"]*)"', lua, re.M)
-    if hero and hero.group(1):
-        name = hero.group(1).decode()
+    # TEST_HERO = "name", TEST_PARTNERS = { "name", ... }
+    names = []
+    for line in re.findall(rb"^TEST_(?:HERO|PARTNERS) = (.*)$", lua, re.M):
+        names += [n.decode() for n in re.findall(rb'"([^"]+)"', line.split(b"--")[0]) if n.decode() not in names]
+    if names:
         if "<ReserveHeroes/>" not in xdb:
             raise SystemExit("no empty ReserveHeroes list in map.xdb")
-        item_id = str(uuid.uuid5(uuid.NAMESPACE_URL, name)).upper()
+        items = "".join(RESERVE_HERO % (str(uuid.uuid5(uuid.NAMESPACE_URL, n)).upper(), hero_href(n)) for n in names)
         # the first list is player 1's
-        xdb = xdb.replace("<ReserveHeroes/>", RESERVE_HERO % (item_id, hero_href(name)), 1)
-        print("reserve hero of player 1:", name)
+        xdb = xdb.replace("<ReserveHeroes/>", "<ReserveHeroes>%s</ReserveHeroes>" % items, 1)
+        print("reserve heroes of player 1:", ", ".join(names))
+
+    if "<objects>" not in xdb:
+        raise SystemExit("no objects list in map.xdb")
+    dwellings = "".join(DWELLING % (str(uuid.uuid5(uuid.NAMESPACE_URL, "dwelling %d" % x)).upper(), x, y, name, shared)
+                        for x, y, name, shared in DWELLINGS)
+    xdb = xdb.replace("<objects>", "<objects>" + dwellings, 1)
     files["map.xdb"] = xdb.encode("utf-8")
     files["MapScript.xdb"] = SCRIPT_XDB.encode("utf-8")
     files["CombatTest.lua"] = lua

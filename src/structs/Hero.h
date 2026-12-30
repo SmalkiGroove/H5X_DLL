@@ -17,6 +17,7 @@ enum {
 typedef char(__thiscall* AddArmyStack)(int*, int*, int);
 typedef void(__thiscall* GiveBattleBonus)(int*, int*, int, int);
 typedef int(__thiscall* GetMoveLimit)(int*, int);
+typedef void(__thiscall* RemoveHeroArtifact)(int*, int*, int*);
 
 struct Hero_vtable {
 	GetPtr get_player; // 0x00 (0) - 0x00B5ACA0, returns [this+0x128]: the owning IPlayer (AdvMap.h), nullptr without one
@@ -50,12 +51,12 @@ struct Hero_vtable {
 	HasValue has_war_machine; // 0x70 (112) - arg = war machine ID, char
 	GetPtr get_inventory; // 0x74 (116)
 	GetPtr get_backpack; // 0x78 (120)
-	int* call_124;
+	CheckValue find_artifact; // 0x7C (124) - 0x00B4B6F0, arg = artifact ID: an artifact object of that ID the hero carries, 0 without one
 	int* call_128;
 	int* call_132;
 	int* call_136;
 	int* call_140;
-	int* call_144;
+	RemoveHeroArtifact remove_artifact; // 0x90 (144) - 0x00B543D0, thiscall(IWorld, artifact object)
 	int* call_148;
 	int* call_152;
 	int* call_156;
@@ -85,7 +86,7 @@ struct Hero_vtable {
 	int* call_252;
 	SetHeroValue set_move_points; // 0x100 (256) - set by the command of ChangeHeroStat(STAT_MOVE_POINTS)
 	GetInt get_move_limit_arg; // 0x104 (260) - argument of get_max_move_points
-	int* call_264;
+	GetInt get_movement_type; // 0x108 (264) - 0x00B4BCD0: 2 with the Angel Wings (flight), 4 with artifact 54, else 0
 	int* call_268;
 	int* call_272;
 	int* call_276;
@@ -100,7 +101,7 @@ struct Hero_vtable {
 	int* call_312;
 	GetInt get_luck; // 0x13C (316) - 0x00B4CB40, get_luck_raw clamped to [-5, +5]
 	GetInt get_morale; // 0x140 (320) - 0x00B4CB60, get_morale_raw clamped to [-5, +5]
-	int* call_324;
+	SetHeroValue add_luck; // 0x144 (324) - 0x00B52CB0, adds to the hero's permanent luck
 	int* call_328;
 	int* call_332;
 	int* call_336;
@@ -125,7 +126,7 @@ struct Hero_vtable {
 	CheckValue experience_gain; // 0x19C (412) - 0x00B4BBB0, arg = base amount: the amount with the hero's experience bonuses
 	int* call_416;
 	GetInt get_experience; // 0x1A4 (420) - [this+0x60]
-	int* call_424;
+	GetInt get_next_level_experience; // 0x1A8 (424) - 0x00B4C8E0, the experience total of the next level
 	int* call_428;
 	int* call_432;
 	int* call_436;
@@ -355,6 +356,21 @@ struct IHero {
 	}
 	int experience() {
 		return instance->get_experience((int*)this);
+	}
+	// Experience as is, up to the level cap, with the flying sign and the level ups
+	void add_experience(int amount, int* world) {
+		instance->add_experience((int*)this, amount, world);
+	}
+	// An artifact object of that ID the hero wears or carries, nullptr without one
+	int* find_artifact(int artifact_id) {
+		return (int*)instance->find_artifact((int*)this, artifact_id);
+	}
+	void remove_artifact(int* world, int* artifact) {
+		instance->remove_artifact((int*)this, world, artifact);
+	}
+	// Adds to the hero's permanent luck
+	void add_luck(int amount) {
+		instance->add_luck((int*)this, amount);
 	}
 	// Gains experience like the game's own grants: the hero's bonuses apply, with the flying sign and the level ups
 	void gain_experience(int amount, int* world) {

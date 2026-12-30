@@ -19,6 +19,7 @@ namespace events {
 	void fire_new_day(IWorld* world);
 	void fire_income(IWorld* world);
 	void fire_level_up(MapHero& hero);
+	void fire_step(MapHero& hero);
 	void fire_after_combat(IWorld* world, const CombatResult& result);
 	void fire_skill(MapHero& hero, int skill, int mastery);
 }

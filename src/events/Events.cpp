@@ -41,6 +41,7 @@ static events::Handlers<events::MapHandler> new_days;
 static events::Handlers<events::MapHandler> new_weeks;
 static events::Handlers<events::IncomeHandler> incomes;
 static events::Handlers<events::MapHandler> level_ups;
+static events::Handlers<events::MapHandler> steps;
 
 struct SkillEntry { int skill; events::SkillHandler handler; };
 static events::Handlers<SkillEntry> skill_handlers;
@@ -86,6 +87,7 @@ namespace events {
 	void on_new_week(int order, MapHandler handler) { new_weeks.add(order, handler); }
 	void on_income(int order, IncomeHandler handler) { incomes.add(order, handler); }
 	void on_level_up(int order, MapHandler handler) { level_ups.add(order, handler); }
+	void on_step(int order, MapHandler handler) { steps.add(order, handler); }
 	void on_skill(int skill, int order, SkillHandler handler) { skill_handlers.add(order, { skill, handler }); }
 	void on_after_combat(int order, CombatEndHandler handler) { combat_end_handlers.add(order, handler); }
 
@@ -170,6 +172,10 @@ namespace events {
 
 	void fire_level_up(MapHero& hero) {
 		for (const auto& entry : level_ups.list) entry.handler(hero);
+	}
+
+	void fire_step(MapHero& hero) {
+		for (const auto& entry : steps.list) entry.handler(hero);
 	}
 
 	void fire_after_combat(IWorld* world, const CombatResult& result) {

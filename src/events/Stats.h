@@ -239,6 +239,7 @@ namespace stats {
 	extern StatEvent<CreatureStat> creature_defense;     // percent, then flat
 	extern StatEvent<HeroStat> hero_morale;              // flat
 	extern StatEvent<EnemyStat> creature_morale;         // flat
+	extern StatEvent<HeroStat> movement_type;            // rule: 0 on foot, 2 flying (Angel Wings), 4 artifact 54
 	extern StatEvent<HeroStat> hero_luck;                // flat
 	extern StatEvent<EnemyStat> creature_luck;           // flat
 	extern StatEvent<LuckRoll> luck_roll;                // rule
