@@ -13,7 +13,7 @@
 // - GetHeroStat(hero, stat)                              (0x005C33A0: stat 0..9, member function table 0x00FD9100)
 // - GetHeroSkillMastery(hero, skill)                     (0x005C4140: IHero vtable +0x174)
 // - HasArtefact(hero, artifact, equipped_only = 0)       (0x005C4CD0: equipped 0x004BA880, else backpack 0x005C06F0)
-// - GetArtifactSetItemsCount(hero, set, equipped = 1)    (0x005C57C0: IHero vtable +0x32C sets map, 0x00B09FD0)
+// - GetArtifactSetItemsCount(hero, set)                  (worn pieces only: IHero vtable +0x328, by set ID)
 // - KnowHeroSpell(hero, spell)                           (0x005C4770: IHero vtable +0xD0)
 // Also random(a, b) (LuaRandom.cpp).
 // Hero lookup: CCombat (arena vtable +0x08) vtable +0x120 = script names, its vtable +0x04(name) = unit, unit vtable
@@ -45,7 +45,6 @@ void LuaCombatFunctions_init(pugi::xml_document& doc) {
 }
 
 typedef char(__thiscall* HasItemFn)(int*, int);
-typedef int(__thiscall* SetCountFn)(int*, int, int);
 typedef int(__fastcall* CountFn)();
 typedef char(__fastcall* IsSchoolSpellFn)(int);
 
@@ -162,17 +161,12 @@ int __fastcall lua_combat_GetArtifactSetItemsCount(int* state) {
 	if (!state) return 0;
 	IHero* hero = combat_hero_arg(state, "GetArtifactSetItemsCount");
 	if (!hero) return 0;
-	int set, equipped = 1;
+	int set;
 	if (!lua_number_arg(state, 2, &set)) {
 		lua_error(state, "GetArtifactSetItemsCount: invalid set id");
 		return 0;
 	}
-	if (lua_has_arg(state, 3) && !lua_number_arg(state, 3, &equipped)) {
-		lua_error(state, "GetArtifactSetItemsCount: the third argument must be a number");
-		return 0;
-	}
-	int* sets = hero->artifact_sets();
-	lua_push_number(state, ((SetCountFn)0x00B09FD0)(sets, set, equipped != 0));
+	lua_push_number(state, hero->artifact_set_count(set));
 	return 1;
 }
 

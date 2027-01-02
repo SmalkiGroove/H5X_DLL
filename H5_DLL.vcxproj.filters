@@ -422,6 +422,12 @@
     <ClCompile Include="src\patches\ArtfsetExpand.cpp">
       <Filter>Source Files\patches\Artefacts</Filter>
     </ClCompile>
+    <ClCompile Include="src\patches\ScriptSetCountFix.cpp">
+      <Filter>Source Files\patches\Artefacts</Filter>
+    </ClCompile>
+    <ClCompile Include="src\patches\ScriptSharedVars.cpp">
+      <Filter>Source Files\patches\Artefacts</Filter>
+    </ClCompile>
     <ClCompile Include="src\patches\DragonArtifactsTweaks.cpp">
       <Filter>Source Files\patches\Artefacts</Filter>
     </ClCompile>

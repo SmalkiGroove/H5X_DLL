@@ -18,7 +18,7 @@
 -- A scenario without enemy starts no battle: the adventure map effects are tested by ending turns, the hero's values are
 -- logged every day.
 
-TEST_SCENARIO = "artifacts_battles"
+TEST_SCENARIO = "artifacts_days"
 -- A hero brought next to the first one and used instead, "" = the player's own hero. build_map.py puts it in the reserve
 -- of player 1: rebuild the map after changing it, and play player 1. (Script names: Christian, Maeve,
 -- Orrin (Dougal), Laszlo, Sarge (Klaus), Axel (Freyda), GodricMP, RedHeavenHero06 (Gabrielle), Sovereign, Eruina,
@@ -38,7 +38,7 @@ TEST_AI_RELEASE_DAY = 10  -- the computer players stay put until then, long enou
 
 -- the map script runs before the mod's constants (CREATURE_*, ...) are defined: build the table when needed
 function TestScenarios()
-	return {
+	local list = {
 	-- Attack / defense changes on enemy creatures: right-click the Archdevil (attack 40, defense 36 alone).
 	-- stats: Ogre Shield, Ogre Club, Shackles -> attack 28, defense 25
 	stats = {
@@ -429,6 +429,9 @@ function TestScenarios()
 		level_when_tired = not nil,
 	},
 }
+	-- the two battles of artifacts_battles whose effects count victories (Fortune Band, Staff and Pendant of the Lyre)
+	list.artifacts_counters = { battles = { list.artifacts_battles.battles[1], list.artifacts_battles.battles[3] } }
+	return list
 end
 
 function TestLog(text)
@@ -488,6 +491,13 @@ function TestGiveArtifacts(hero, artifacts)
 		TestLog("  artifact "..a..": owned "..(HasArtefact(hero, a) and 1 or 0)..
 			", equipped "..(HasArtefact(hero, a, 1) and 1 or 0))
 	end
+	-- "set ID:worn pieces", as the scripts count them
+	local sets = ""
+	for set = 1,ARTIFACT_SET_MOON do
+		local n = GetArtifactSetItemsCount(hero, set, 1)
+		if n > 0 then sets = sets.." "..set..":"..n end
+	end
+	TestLog("  set pieces:"..sets)
 end
 
 -- number of entries of a list
@@ -698,11 +708,6 @@ function TestRunSteps(hero, sc)
 		-- the base to compare with
 		TestLogHero("without artifacts", hero)
 		TestGiveArtifacts(hero, step.artifacts)
-		TestLog("  set pieces the scripts count: Enlightenment "..GetArtifactSetItemsCount(hero, ARTIFACT_SET_ENLIGHTEN, 1)..
-			", Eldena "..GetArtifactSetItemsCount(hero, ARTIFACT_SET_ELDENA, 1)..
-			", Warmage "..GetArtifactSetItemsCount(hero, ARTIFACT_SET_WARMAGE, 1)..
-			", Archangel "..GetArtifactSetItemsCount(hero, ARTIFACT_SET_ARCHANGEL, 1)..
-			", Moon "..GetArtifactSetItemsCount(hero, ARTIFACT_SET_MOON, 1))
 		TestLogHero("before", hero)
 		if step.levels then TestLevelUp(hero, step.levels) end
 		sleep(TEST_STEP_PAUSE)
@@ -820,7 +825,17 @@ function TestAfterCombat()
 	local battles = TEST_BATTLES
 	if sc.battles then
 		battles = TestCount(sc.battles)
-		if hero then TestLogArtifacts(TestDeployHero(hero)) end
+		if hero then
+			hero = TestDeployHero(hero)
+			TestLogArtifacts(hero)
+			-- the counters the DLL keeps: preset before the battle, one more after a victory
+			local step = sc.battles[TEST_BATTLES_FOUGHT]
+			if step.saved then
+				for key,value in step.saved do
+					TestLog("  counter "..key..": "..value.." before, "..GetGameVar("h5x:"..hero..":"..key).." after")
+				end
+			end
+		end
 	end
 	if TEST_BATTLES_FOUGHT < battles then TestRun() end
 end

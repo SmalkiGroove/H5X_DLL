@@ -115,6 +115,8 @@ void init_patches(pugi::xml_document& doc) {
     BarbarianSkillsLinks_init(doc);        // OK
 
     ArtfsetExpand_init(doc);               // OK
+    ScriptSetCountFix_init(doc); // OK
+    ScriptSharedVars_init(doc); // OK
     ArtfsetHaven_init(doc);                // OK
     ArtfsetPreserve_init(doc);             // OK
     ArtfsetInferno_init(doc);              // OK
@@ -144,7 +146,7 @@ void init_patches(pugi::xml_document& doc) {
     FinishCheckHooks_init(doc);
     ScreenHooks_init(doc);
     PrimaryStatHooks_init(doc);
-    AdventureHooks_init(doc);
+    AdventureHooks_init(doc); // OK
     LearnGrants_init(doc);
 	StaffOfTheSaint_init(doc);             // OK
 	BarbarianCape_init(doc);               // OK

@@ -25,7 +25,8 @@ Keep this list to what is left to check: remove an item once it is tested. Scena
 
 - Tested: the daily and weekly effects, day / week numbering, save / load, the "Abilities" line of the resource tooltips, war machines, spells of the magic skills, Spiritism's circles, Warriors of the Magma, Onslaught, Leadership with Charisma, War Path, Devotion, War Policy, Despotism.
 - To check: hotseat; that perk 219 (Fierce Retaliations, aliased by `func_GetSkillMapping` to the Graduate case) gives no free level; Spiritism's daily mana apart from the game's own.
-- Artifacts and sets (27 artifacts, 9 sets, Gear Up, Heroes' Legacy, Mythology, Artificer): **all untested**, scenarios `artifacts_levels`, `artifacts_battles`, `artifacts_days`.
+- Artifacts and sets: **untested** are the battle bonuses of Dwarven Smithy Hammer, Palace Shoes, the Haven set (attack / defense) and Sentinel's Helm (attack / defense), Archangel flight, the 6 piece Saint set, Gear Up, Heroes' Legacy, Mythology, Artificer. The others are tested (scenarios `artifacts_levels`, `artifacts_battles`, `artifacts_days`).
+- `ScriptSharedVars.cpp` (`h5x:` script variables shared with the DLL): the test map's counters are tested; a duel map against the computer is not.
 - Saves in progress keep the old script grants and get the computed bonuses on top: test on a new game.
 - Left as is: a caravan created on the town's gate tile itself (a hero fighting from there) never arrives.
 - Skills and artifacts still in the scripts: see `docs/advmap-port/PLAN.md`.

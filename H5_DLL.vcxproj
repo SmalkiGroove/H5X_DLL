@@ -192,6 +192,8 @@
     <ClCompile Include="src/dllmain.cpp" />
     <ClCompile Include="src\patches\ArtfsetHaven.cpp" />
     <ClCompile Include="src\patches\ArtfsetExpand.cpp" />
+    <ClCompile Include="src\patches\ScriptSetCountFix.cpp" />
+    <ClCompile Include="src\patches\ScriptSharedVars.cpp" />
     <ClCompile Include="src\patches\BarbarianCape.cpp" />
     <ClCompile Include="src\patches\PirateSmasher.cpp" />
     <ClCompile Include="src\patches\BattleDive.cpp" />

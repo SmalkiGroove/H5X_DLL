@@ -183,6 +183,21 @@ struct IPlayer {
 	}
 };
 
+// The game's artifact set table, from World_vtable get_artifact_set_table. A key is a set's position in the set list of
+// DefaultStats; the hero's set piece counter (IHero +0x24C) is keyed by it.
+struct ArtifactSetTable_vtable {
+	int* call_0;
+	CheckValue get_set_id; // 0x04 (4) - arg = key, the set's ARTIFACT_SET_* ID (func_UpdateArtifactSetCounts, 0x00B51642)
+};
+
+struct IArtifactSetTable {
+	ArtifactSetTable_vtable* instance;
+
+	int set_id(int key) {
+		return instance->get_set_id((int*)this, key);
+	}
+};
+
 // NWorld::CWorld (vtable 0x00E6260C, primary), from AdventureMap_vtable get_world.
 enum {
 	World_vtable_addr = 0x00E6260C
@@ -311,7 +326,7 @@ struct World_vtable {
 	int* call_476;
 	int* call_480;
 	int* call_484;
-	int* call_488;
+	GetPtr get_artifact_set_table; // 0x1E8 (488) - 0x00CBD3E0, returns [this+0x194] (ArtifactSetTable_vtable)
 	int* call_492;
 	int* call_496;
 	int* call_500;
@@ -344,6 +359,9 @@ struct IWorld {
 
 	char* game_params() {
 		return (char*)instance->get_game_params((int*)this);
+	}
+	IArtifactSetTable* artifact_set_table() {
+		return (IArtifactSetTable*)instance->get_artifact_set_table((int*)this);
 	}
 	IPlayer* player(int id) {
 		return (IPlayer*)instance->get_player((int*)this, id);
@@ -705,7 +723,7 @@ enum {
 struct AdventureMap_vtable {
 	GetPtr get_world; // 0x00 (0) - controller 0x00819280 (returns [this+0x18]); script system 0x00724930 — IWorld
 	PostCommand post_command; // 0x04 (4) - controller 0x006035D0 (transceiver at +0x1C); script system 0x0098D050 — thiscall(world command): executed with the next world segment in single player, at once by the world script system
-	int* call_8;
+	GetPtr get_variables; // 0x08 (8) - controller 0x0060A650 ([this+0x8C], the interface's own table), script system 0x0098D080 (the world's) — the variables table of the map scripts
 	CheckValue random; // 0x0C (12) - controller 0x006035E0; script system 0x0098D090 — thiscall(n) -> [0, n)
 	int* call_16;
 	int* call_20;
@@ -718,6 +736,9 @@ struct IAdventureMap {
 
 	IWorld* world() {
 		return (IWorld*)instance->get_world((int*)this);
+	}
+	IVariables* variables() {
+		return (IVariables*)instance->get_variables((int*)this);
 	}
 	void post_command(int* command) {
 		instance->post_command((int*)this, command);

@@ -15,8 +15,9 @@
 //   0x00AF6680: casualties, experience and loot are applied, and the heroes' previous battle bonuses are already cleared.
 //   The computer player's planning fights end the same way and are recorded too. The game rolls the world back after each
 //   one (hero army, experience, script variables), so the effects need no filter as long as they only change the world.
-// - Step: the world method 0x009920A0 walks a hero one step (edi = world, ebp = IHero) and writes the movement points
-//   left through the hero vtable (+0x100) at 0x00992339.
+// - Step: 0x008DA460 (NWorld::CAdvMapHero vtable +0x20, the hero's object on the map) pays one step of a walk: it writes
+//   the movement points left through the hero vtable (+0x100) at 0x008DA56E and returns false when they don't cover the
+//   step. esi = the map object, the world at its +0xAC.
 
 typedef void(__thiscall* AdvanceDayFn)(int*);
 typedef void(__thiscall* ComputeIncomeFn)(int*);
@@ -39,7 +40,7 @@ static int __fastcall record_combat_hook(IWorld* world, int, CombatResult* resul
 
 void AdventureHooks_init(pugi::xml_document& doc) {
 	assembly_patches.push_back({ PATCH_CALL, 0x00998406, 5, advance_day_hook, 0, 0, 0 });
-	assembly_patches.push_back({ PATCH_CALL, 0x00992339, 6, walk_step_hook, 0, 0, 0 });
+	assembly_patches.push_back({ PATCH_CALL, 0x008DA56E, 6, walk_step_hook, 0, 0, 0 });
 	for (int call : { 0x00994C5D, 0x00998042 })
 		assembly_patches.push_back({ PATCH_CALL, call, 5, compute_income_hook, 0, 0, 0 });
 	for (int call : { 0x00B56DC5, 0x00B56F86, 0x00B57889, 0x00B57DB6 })
@@ -63,12 +64,12 @@ static void __stdcall spend_move_points(IHero* hero, int* world, int points) {
 	events::fire_step(walker);
 }
 
-// Replaces the call of set_move_points: ecx = IHero, [esp+4] = the points left, edi = CWorld
+// Replaces the call of set_move_points: ecx = IHero, [esp+4] = the points left, esi = NWorld::CAdvMapHero
 static __declspec(naked) void walk_step_hook() {
 	__asm
 	{
 		push dword ptr [esp + 4]
-		push edi
+		push dword ptr [esi + 0ACh]
 		push ecx
 		call spend_move_points
 		ret 4

@@ -161,6 +161,8 @@ void ShockingBolts_init(pugi::xml_document& doc);
 void BarbarianSkillsLinks_init(pugi::xml_document& doc);
 
 void ArtfsetExpand_init(pugi::xml_document& doc);
+void ScriptSetCountFix_init(pugi::xml_document& doc);
+void ScriptSharedVars_init(pugi::xml_document& doc);
 void ArtfsetHaven_init(pugi::xml_document& doc);
 void ArtfsetPreserve_init(pugi::xml_document& doc);
 void ArtfsetInferno_init(pugi::xml_document& doc);
